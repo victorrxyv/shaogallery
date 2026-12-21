@@ -366,6 +366,20 @@ body.logado #app {
   padding: 8px;
 }
 
+.topo-acoes {
+  display: flex;
+  align-items: center;
+}
+
+.topo-titulo {
+  font-size: 20px;
+  font-weight: 700;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .menu {
   position: fixed;
   left: 0;
@@ -487,9 +501,6 @@ body.logado #app {
     padding-bottom: 40px;
   }
 
-  .perfil-sair {
-    display: none !important;
-  }
 }
 
 /* tela larga: menu com os nomes, como no Instagram */
@@ -1144,29 +1155,30 @@ body.logado #app {
   margin: 0 auto;
 }
 
+/* celular: foto à esquerda com o nome e os números ao lado, como no app do Instagram */
 .perfil-cab {
   display: grid;
-  grid-template-columns: 86px 1fr;
+  grid-template-columns: auto 1fr;
   grid-template-areas:
-    "avatar nome"
-    "avatar botoes"
+    "avatar nomecurto"
+    "avatar numeros"
     "bio bio"
-    "numeros numeros";
-  column-gap: 20px;
-  row-gap: 12px;
-  padding: 16px 16px 0;
+    "botoes botoes";
+  column-gap: 24px;
+  padding: 12px 16px 0;
 }
 
 .perfil-avatar { grid-area: avatar; align-self: center; }
-.perfil-linha-nome { grid-area: nome; align-self: end; min-width: 0; }
+.perfil-linha-nome { grid-area: nome; align-self: end; min-width: 0; display: none; }
+.perfil-nome-curto { grid-area: nomecurto; align-self: end; }
 .perfil-numeros { grid-area: numeros; align-self: start; }
 .perfil-bio { grid-area: bio; }
 .perfil-botoes { grid-area: botoes; }
 
 .perfil-avatar .avatar {
-  width: 77px;
-  height: 77px;
-  font-size: 56px;
+  width: 86px;
+  height: 86px;
+  font-size: 62px;
 }
 
 .perfil-username {
@@ -1178,32 +1190,51 @@ body.logado #app {
   white-space: nowrap;
 }
 
+.perfil-nome-curto {
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 6px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .perfil-numeros {
   list-style: none;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  margin: 4px -16px 0;
-  padding: 12px 0;
-  border-top: 1px solid var(--borda);
-  text-align: center;
+  display: flex;
+  gap: 24px;
 }
 
 .perfil-numeros li {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  line-height: 1.25;
 }
 
 .perfil-numeros b {
+  font-size: 16px;
   font-weight: 600;
 }
 
 .perfil-numeros span {
-  color: var(--texto-2);
+  font-size: 14px;
+  color: var(--texto);
 }
 
 .perfil-nome {
   font-weight: 600;
+}
+
+/* o nome já aparece ao lado da foto no celular */
+.perfil-bio .perfil-nome {
+  display: none;
+}
+
+.perfil-bio {
+  margin-top: 12px;
+  font-size: 14px;
 }
 
 .perfil-texto {
@@ -1213,11 +1244,21 @@ body.logado #app {
 
 .perfil-botoes {
   display: flex;
-  gap: 8px;
+  gap: 6px;
+  margin-top: 14px;
 }
 
 .perfil-botoes > button {
   flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 @media (min-width: 736px) {
@@ -1246,10 +1287,6 @@ body.logado #app {
   .perfil-numeros {
     display: flex;
     gap: 40px;
-    margin: 0;
-    padding: 0;
-    border-top: none;
-    text-align: left;
     font-size: 16px;
   }
 
@@ -1258,38 +1295,71 @@ body.logado #app {
     white-space: nowrap;
   }
 
-  .perfil-abas {
-    border-top: 1px solid var(--borda);
-  }
-
   .perfil-numeros span {
     color: var(--texto);
   }
 
+  .perfil-botoes {
+    margin-top: 0;
+  }
+
   .perfil-botoes > button {
     flex: none;
+    height: auto;
+    padding: 7px 16px;
+  }
+
+  .perfil-linha-nome {
+    display: block;
+  }
+
+  .perfil-nome-curto {
+    display: none;
+  }
+
+  .perfil-bio {
+    margin-top: 0;
+  }
+
+  .perfil-bio .perfil-nome {
+    display: block;
+  }
+
+  .perfil-numeros b {
+    font-size: inherit;
+  }
+
+  .perfil-numeros span {
+    font-size: inherit;
   }
 }
 
 .perfil-abas {
   display: flex;
   justify-content: center;
+  margin-top: 16px;
   border-top: 1px solid var(--borda);
+  border-bottom: 1px solid var(--borda);
 }
 
-/* nome e bio no celular: espaço menor */
 .perfil-bio:empty {
+  display: none;
+}
+
+.perfil-aba-texto {
   display: none;
 }
 
 .perfil-aba {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  height: 52px;
-  margin-top: -1px;
-  border-top: 1px solid var(--texto);
-  font-size: 12px;
+  height: 46px;
+  padding: 0 40px;
+  margin-bottom: -1px;
+  border-bottom: 1px solid var(--texto);
+  font-size: 22px;
   font-weight: 600;
   letter-spacing: 1px;
   text-transform: uppercase;
@@ -1855,7 +1925,15 @@ body.logado #app {
     padding-right: 8px;
   }
   .perfil-numeros {
+    gap: 14px;
+  }
+  .perfil-numeros span {
     font-size: 13px;
+  }
+  .perfil-avatar .avatar {
+    width: 72px;
+    height: 72px;
+    font-size: 52px;
   }
   .modal-overlay {
     padding: 8px;

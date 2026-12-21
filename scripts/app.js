@@ -1,6 +1,6 @@
 // A chave fica em scripts/config.js, que não vai para o Git: na publicação ele é
 // criado a partir do segredo FIREBASE_API_KEY (veja o README).
-import { FIREBASE_API_KEY } from "./config.js?v=20261221i";
+import { FIREBASE_API_KEY } from "./config.js?v=20261221j";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-app.js";
 import {
   getAuth,
@@ -482,6 +482,7 @@ function render() {
   }
 
   const foco = guardarFoco();
+  atualizarTopo(rota);
   if (rota.tela === "perfil") renderPerfil(conteudo, rota.id);
   else if (rota.tela === "post") renderPaginaPost(conteudo, rota.id);
   else if (rota.tela === "buscar") renderBusca(conteudo);
@@ -847,6 +848,46 @@ function contarSeguidores(uid) {
 }
 
 // ══════════════════ PERFIL ══════════════════
+// topo do celular: no perfil mostra o @ e, no seu, o menu ☰ (com Sair)
+function atualizarTopo(rota) {
+  const perfil = rota.tela === "perfil" ? perfis.get(rota.id) : null;
+  const titulo = document.getElementById("topo-titulo");
+  titulo.textContent = perfil?.username || "";
+  titulo.hidden = !perfil;
+  document.querySelector(".topo-logo").hidden = !!perfil;
+  document.getElementById("topo-menu").hidden = !perfil || rota.id !== meuUid;
+}
+
+document.getElementById("topo-menu").addEventListener("click", () => {
+  abrirOpcoes({
+    itens: [
+      { rotulo: "Editar perfil", acao: () => abrirEditarPerfil() },
+      { rotulo: "Compartilhar perfil", acao: () => compartilharPerfil(meuUid) },
+      { rotulo: "Sair", perigo: true, acao: sair }
+    ]
+  });
+});
+
+// no celular abre o menu de compartilhar do aparelho; no computador copia o link
+async function compartilharPerfil(uid) {
+  const perfil = perfis.get(uid);
+  const url = location.origin + location.pathname + "#/u/" + encodeURIComponent(uid);
+  if (navigator.share && matchMedia("(pointer: coarse)").matches) {
+    try {
+      await navigator.share({ title: "@" + (perfil?.username || "") + " no Shaogallery", url });
+      return;
+    } catch (e) {
+      if (e?.name === "AbortError") return;
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    mostrarToast("Link do perfil copiado");
+  } catch {
+    prompt("Copie o link:", url);
+  }
+}
+
 function renderPerfil(conteudo, uid) {
   const perfil = perfis.get(uid);
   if (!perfil) {
@@ -866,22 +907,24 @@ function renderPerfil(conteudo, uid) {
 
   const nomeLinha = el("div", "perfil-linha-nome");
   nomeLinha.append(el("h2", "perfil-username", perfil.username));
+  // no celular, o nome aparece ao lado da foto (o @ já está no topo)
+  const nomeCurto = el("p", "perfil-nome-curto", perfil.nome || perfil.username);
 
   const botoes = el("div", "perfil-botoes");
   if (eu) {
     botoes.append(botaoTexto("Editar perfil", "btn-cinza", () => abrirEditarPerfil()));
-    botoes.append(botaoTexto("Sair", "btn-cinza perfil-sair", sair));
+    botoes.append(botaoTexto("Compartilhar perfil", "btn-cinza", () => compartilharPerfil(uid)));
   } else {
     const sigo = (meuPerfil()?.seguindo || []).includes(uid);
     const seguir = botaoTexto(sigo ? "Seguindo" : "Seguir", sigo ? "btn-cinza" : "btn-azul", () => alternarSeguir(uid));
     seguir.setAttribute("aria-pressed", String(sigo));
     if (sigo) seguir.append(" ", icone("fa-solid fa-chevron-down"));
-    botoes.append(seguir);
+    botoes.append(seguir, botaoTexto("Compartilhar perfil", "btn-cinza", () => compartilharPerfil(uid)));
   }
 
   const numeros = el("ul", "perfil-numeros");
   for (const [n, um, varios] of [
-    [doPerfil.length, "publicação", "publicações"],
+    [doPerfil.length, "post", "posts"],
     [contarSeguidores(uid), "seguidor", "seguidores"],
     [seguindo, "seguindo", "seguindo"]
   ]) {
@@ -894,11 +937,12 @@ function renderPerfil(conteudo, uid) {
   if (perfil.nome) bio.append(el("p", "perfil-nome", perfil.nome));
   if (perfil.bio) bio.append(el("p", "perfil-texto", perfil.bio));
 
-  cab.append(avatar, nomeLinha, numeros, bio, botoes);
+  cab.append(avatar, nomeLinha, nomeCurto, numeros, bio, botoes);
 
   const abas = el("div", "perfil-abas");
   const aba = el("span", "perfil-aba ativa");
-  aba.append(icone("fa-solid fa-table-cells"), el("span", null, " Publicações"));
+  aba.setAttribute("aria-label", "Publicações");
+  aba.append(icone("fa-solid fa-table-cells"), el("span", "perfil-aba-texto", " Publicações"));
   abas.append(aba);
 
   coluna.append(cab, abas);

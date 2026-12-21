@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#000000">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.6.0/css/all.min.css" integrity="sha512-Kc323vGBEqzTmouAECnVceyQqyqdsSiqLQISBL29aUW4U/M7pSPA/gEUZQqv1cwx4OnYxTxve5UMg5GT6L4JJg==" crossorigin="anonymous" referrerpolicy="no-referrer"/>
   <!-- ?v= muda a cada versão publicada, para o navegador não juntar página nova com código antigo do cache -->
-  <link rel="stylesheet" href="styles/style.css?v=20261221i">
+  <link rel="stylesheet" href="styles/style.css?v=20261221j">
   <title>Shaogallery</title>
 </head>
 <body class="iniciando">
@@ -66,9 +66,16 @@
     <!-- topo (só no celular) -->
     <header class="topo">
       <a href="#/" class="topo-logo" aria-label="Página inicial"><img src="img/logo.png" alt="Shaogallery"></a>
-      <button type="button" class="topo-botao" data-acao="nova-publicacao" aria-label="Nova publicação">
-        <i class="fa-regular fa-square-plus" aria-hidden="true"></i>
-      </button>
+      <!-- no perfil, o topo mostra o @ da pessoa no lugar do logo, como no Instagram -->
+      <h1 class="topo-titulo" id="topo-titulo" hidden></h1>
+      <div class="topo-acoes">
+        <button type="button" class="topo-botao" data-acao="nova-publicacao" aria-label="Nova publicação">
+          <i class="fa-regular fa-square-plus" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="topo-botao" id="topo-menu" aria-label="Opções" hidden>
+          <i class="fa-solid fa-bars" aria-hidden="true"></i>
+        </button>
+      </div>
     </header>
 
     <!-- menu: embaixo no celular, na lateral no computador -->
@@ -207,6 +214,6 @@
   <!-- aviso rápido, ex.: "Link copiado" -->
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="scripts/app.js?v=20261221i"></script>
+  <script type="module" src="scripts/app.js?v=20261221j"></script>
 </body>
 </html>
