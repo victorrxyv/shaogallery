@@ -538,12 +538,12 @@ body.logado #app {
   flex-shrink: 0;
 }
 
-/* sem foto: silhueta cinza sobre fundo branco; o corpo encosta embaixo e o círculo corta */
+/* sem foto: silhueta cinza inteira, centralizada no círculo branco */
 .avatar-vazio {
   background: #fff;
   object-fit: contain;
-  object-position: center bottom;
-  padding: 18% 17% 0;
+  object-position: center;
+  padding: 22%;
   box-sizing: border-box;
 }
 
