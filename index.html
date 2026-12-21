@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#000000">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.6.0/css/all.min.css" integrity="sha512-Kc323vGBEqzTmouAECnVceyQqyqdsSiqLQISBL29aUW4U/M7pSPA/gEUZQqv1cwx4OnYxTxve5UMg5GT6L4JJg==" crossorigin="anonymous" referrerpolicy="no-referrer"/>
   <!-- ?v= muda a cada versão publicada, para o navegador não juntar página nova com código antigo do cache -->
-  <link rel="stylesheet" href="styles/style.css?v=20261221q">
+  <link rel="stylesheet" href="styles/style.css?v=20261221r">
   <title>Shaogallery</title>
 </head>
 <body class="iniciando">
@@ -177,7 +177,6 @@
           <i class="fa-solid fa-xmark" aria-hidden="true"></i>
         </button>
         <h2 id="titulo-editar-perfil">Editar perfil</h2>
-        <button type="button" class="modal-cab-lado link-azul" id="btn-salvar-perfil">Concluir</button>
       </header>
 
       <div class="modal-corpo">
@@ -207,11 +206,34 @@
           <textarea id="edit-bio" maxlength="150" rows="3"></textarea>
         </label>
         <p class="login-erro" id="erro-perfil" role="alert" hidden></p>
+        <button type="button" class="btn-azul btn-postar" id="btn-salvar-perfil">Concluir</button>
       </div>
     </article>
   </div>
 
   <!-- ══════════════════ OPÇÕES / CONFIRMAÇÃO ══════════════════ -->
+  <!-- ══════════════════ COMENTÁRIOS (aba que sobe, como no Instagram) ══════════════════ -->
+  <div class="modal-overlay folha-overlay" id="modal-comentarios" role="dialog" aria-modal="true" aria-labelledby="titulo-comentarios">
+    <article class="folha">
+      <div class="folha-alca" aria-hidden="true"></div>
+      <header class="folha-cab">
+        <h2 id="titulo-comentarios">Comentários</h2>
+        <button type="button" class="btn-acao folha-fechar" id="btn-fechar-comentarios" aria-label="Fechar">
+          <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+        </button>
+      </header>
+      <ul class="folha-lista" id="lista-comentarios"></ul>
+      <div class="folha-emojis" id="emojis-comentario"></div>
+      <form class="folha-form" id="form-folha-comentario">
+        <span class="folha-avatar" id="folha-avatar"></span>
+        <div class="folha-campo">
+          <input type="text" id="input-folha-comentario" maxlength="300" autocomplete="off" aria-label="Adicione um comentário">
+          <button type="submit" id="btn-folha-publicar" disabled>Publicar</button>
+        </div>
+      </form>
+    </article>
+  </div>
+
   <div class="modal-overlay" id="modal-opcoes" role="dialog" aria-modal="true" aria-label="Opções">
     <article class="modal-box modal-opcoes" id="opcoes-caixa"></article>
   </div>
@@ -219,6 +241,6 @@
   <!-- aviso rápido, ex.: "Link copiado" -->
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="scripts/app.js?v=20261221q"></script>
+  <script type="module" src="scripts/app.js?v=20261221r"></script>
 </body>
 </html>

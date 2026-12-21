@@ -600,7 +600,7 @@ body.logado #app {
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  width: 66px;
+  width: 84px;
   flex-shrink: 0;
 }
 
@@ -620,15 +620,15 @@ body.logado #app {
 
 .story-mais {
   position: absolute;
-  right: 1px;
-  bottom: 1px;
-  width: 22px;
-  height: 22px;
+  right: 2px;
+  bottom: 2px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   background: var(--azul);
   border: 2px solid var(--fundo);
   color: #fff;
-  font-size: 10px;
+  font-size: 11px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1597,6 +1597,317 @@ body.logado #app {
 .notif-botao {
   flex-shrink: 0;
   padding: 7px 14px;
+}
+
+/* ══════════════════ ABA DE COMENTÁRIOS ══════════════════ */
+.post-ver-comentarios {
+  display: block;
+  color: var(--texto-2);
+  text-align: left;
+  padding: 0;
+}
+
+.folha {
+  display: flex;
+  flex-direction: column;
+  width: min(520px, 100%);
+  height: min(640px, calc(100dvh - 32px));
+  background: var(--fundo-3);
+  border-radius: 16px;
+  overflow: hidden;
+  animation: crescer 0.16s ease-out;
+}
+
+.folha-alca {
+  display: none;
+  width: 40px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--texto-2);
+  opacity: 0.6;
+  margin: 10px auto 0;
+  flex-shrink: 0;
+}
+
+.folha-cab {
+  position: relative;
+  flex-shrink: 0;
+  padding: 12px 48px;
+  text-align: center;
+  border-bottom: 1px solid var(--borda-forte);
+}
+
+.folha-cab h2 {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.folha-fechar {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 20px;
+}
+
+.folha-lista {
+  list-style: none;
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px 0;
+}
+
+.coment {
+  display: flex;
+  gap: 12px;
+  padding: 10px 16px;
+}
+
+.coment-legenda {
+  border-bottom: 1px solid var(--borda-forte);
+  padding-bottom: 14px;
+  margin-bottom: 4px;
+}
+
+.coment-avatar {
+  flex-shrink: 0;
+}
+
+.coment-corpo {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 18px;
+}
+
+.coment-nome {
+  font-weight: 600;
+}
+
+.coment-tempo {
+  color: var(--texto-2);
+  font-size: 12px;
+}
+
+.coment-texto {
+  margin-top: 2px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.coment-acoes {
+  display: flex;
+  gap: 16px;
+  margin-top: 6px;
+}
+
+.coment-acao {
+  color: var(--texto-2);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 0;
+}
+
+.folha-vazio {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 48px 16px;
+  text-align: center;
+}
+
+.folha-vazio b {
+  font-size: 20px;
+}
+
+.folha-vazio span {
+  color: var(--texto-2);
+  font-size: 14px;
+}
+
+.folha-emojis {
+  display: flex;
+  justify-content: space-between;
+  flex-shrink: 0;
+  padding: 8px 12px 4px;
+  border-top: 1px solid var(--borda-forte);
+}
+
+.folha-emoji {
+  font-size: 26px;
+  line-height: 1;
+  padding: 4px;
+  border-radius: 8px;
+  transition: transform 0.1s;
+}
+
+.folha-emoji:active {
+  transform: scale(1.25);
+}
+
+.folha-form {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  padding: 8px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+}
+
+.folha-avatar {
+  flex-shrink: 0;
+}
+
+.folha-campo {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--borda-forte);
+  border-radius: 22px;
+  padding: 0 6px 0 16px;
+  height: 44px;
+}
+
+.folha-campo input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--texto);
+  font-size: 14px;
+}
+
+.folha-campo button {
+  color: var(--azul);
+  font-weight: 600;
+  font-size: 14px;
+  padding: 8px 10px;
+}
+
+.folha-campo button:disabled {
+  opacity: 0.4;
+}
+
+@media (hover: hover) {
+  .folha-emoji:hover {
+    background: var(--fundo-4);
+  }
+  .coment-acao:hover {
+    color: var(--texto);
+  }
+}
+
+/* celular: a aba sobe de baixo e ocupa a largura toda */
+@media (max-width: 767px) {
+  .modal-overlay.folha-overlay {
+    align-items: flex-end;
+    padding: 0;
+  }
+  .folha {
+    width: 100%;
+    height: 75vh;
+    height: 75dvh;
+    border-radius: 20px 20px 0 0;
+    animation: subir 0.25s cubic-bezier(0.2, 0.9, 0.3, 1);
+  }
+  .folha-alca {
+    display: block;
+  }
+  .folha-cab {
+    padding-top: 10px;
+    border-bottom: none;
+  }
+  .folha-fechar {
+    display: none;
+  }
+}
+
+@media (max-width: 767px) and (pointer: coarse) {
+  .folha-campo input {
+    font-size: 16px;
+  }
+}
+
+@keyframes subir {
+  from { transform: translateY(100%); }
+}
+
+/* ══════════════════ CONFIRMAÇÃO ══════════════════ */
+.confirmacao {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  animation: confirmacao-fundo 0.2s ease-out;
+  transition: opacity 0.4s;
+}
+
+.confirmacao.saindo {
+  opacity: 0;
+}
+
+.confirmacao-caixa {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 28px 36px 24px;
+  border-radius: 20px;
+  background: var(--fundo-2);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+  animation: confirmacao-entrar 0.45s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+
+.confirmacao-caixa svg {
+  width: 96px;
+  height: 96px;
+}
+
+.confirmacao-circulo {
+  fill: none;
+  stroke: url(#grad-confirmacao);
+  stroke-width: 6;
+  stroke-linecap: round;
+  stroke-dasharray: 277;
+  stroke-dashoffset: 277;
+  transform: rotate(-90deg);
+  transform-origin: center;
+  animation: confirmacao-desenhar 0.6s ease-out 0.1s forwards;
+}
+
+.confirmacao-check {
+  fill: none;
+  stroke: var(--texto);
+  stroke-width: 7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 70;
+  stroke-dashoffset: 70;
+  animation: confirmacao-desenhar 0.35s ease-out 0.6s forwards;
+}
+
+.confirmacao-caixa p {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+@keyframes confirmacao-fundo {
+  from { opacity: 0; }
+}
+
+@keyframes confirmacao-entrar {
+  from { transform: scale(0.6); opacity: 0; }
+}
+
+@keyframes confirmacao-desenhar {
+  to { stroke-dashoffset: 0; }
 }
 
 /* ══════════════════ AVISOS E CARREGANDO ══════════════════ */

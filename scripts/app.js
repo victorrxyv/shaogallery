@@ -35,7 +35,7 @@ import {
 // avisa na tela em vez de ficar parado no logo
 async function lerChave() {
   try {
-    return (await import("./config.js?v=20261221q")).FIREBASE_API_KEY;
+    return (await import("./config.js?v=20261221r")).FIREBASE_API_KEY;
   } catch (erro) {
     console.error("Não foi possível carregar scripts/config.js:", erro);
     const tela = document.getElementById("tela-inicial");
@@ -504,6 +504,7 @@ function render() {
 
   const foco = guardarFoco();
   atualizarTopo(rota);
+  if (comentariosAbertos) renderFolhaComentarios();
   if (rota.tela !== "notificacoes") novasDaVisita = null;
   atualizarAvisoNotificacoes();
   if (rota.tela === "perfil") renderPerfil(conteudo, rota.id);
@@ -570,7 +571,7 @@ function criarBarraPerfis(seguindo) {
   const eu = el("button", "story");
   eu.type = "button";
   const meuAvatar = el("span", "story-foto story-eu");
-  meuAvatar.append(criarAvatar({ ...meuPerfil(), uid: meuUid }, 56));
+  meuAvatar.append(criarAvatar({ ...meuPerfil(), uid: meuUid }, 74));
   const mais = el("span", "story-mais");
   mais.append(icone("fa-solid fa-plus"));
   meuAvatar.append(mais);
@@ -585,7 +586,7 @@ function criarBarraPerfis(seguindo) {
     const item = el("a", "story");
     item.href = "#/u/" + encodeURIComponent(uid);
     const foto = el("span", "story-foto story-anel");
-    foto.append(criarAvatar(autor, 56));
+    foto.append(criarAvatar(autor, 74));
     item.append(foto, el("span", "story-nome", autor.username));
     barra.append(item);
   }
@@ -642,7 +643,8 @@ function criarCardPost(p, { pagina = false } = {}) {
   btnCurtir.setAttribute("aria-pressed", String(curti));
   aplicarAnimacao(btnCurtir, "curtir:" + p.id, 450, "pulo");
   const btnComentar = botaoIcone("fa-regular fa-comment", "Comentar", () => {
-    card.querySelector(".form-comentario input")?.focus();
+    if (pagina) card.querySelector(".form-comentario input")?.focus();
+    else abrirComentarios(p.id);
   });
   const btnLink = botaoIcone("fa-regular fa-paper-plane", "Copiar link", () => copiarLink(p));
   acoes.append(btnCurtir, btnComentar, btnLink);
@@ -662,8 +664,8 @@ function criarCardPost(p, { pagina = false } = {}) {
   } else {
     if (p.legenda) lado.append(criarLegenda(p, autor));
     if (comentarios.length > 2) {
-      const verTodos = el("a", "post-ver-comentarios", `Ver todos os ${numero(comentarios.length)} comentários`);
-      verTodos.href = "#/p/" + encodeURIComponent(p.id);
+      const verTodos = botaoTexto(`Ver todos os ${numero(comentarios.length)} comentários`, "post-ver-comentarios",
+        () => abrirComentarios(p.id));
       lado.append(verTodos);
     }
     for (const c of comentarios.slice(-2)) {
@@ -746,6 +748,124 @@ function criarFormComentario(p) {
   form.append(input, enviar);
   return form;
 }
+
+// ══════════════════ ABA DE COMENTÁRIOS ══════════════════
+// Sobe de baixo no celular (no computador fica no meio), com a legenda no topo,
+// "Responder", atalhos de emoji e o campo fixo embaixo, como no Instagram
+let comentariosAbertos = null; // id do post
+let rolarComentariosAteOFim = false;
+const EMOJIS_RAPIDOS = ["❤️", "🙌", "🔥", "👏", "😢", "😍", "😮", "😂"];
+
+function abrirComentarios(postId) {
+  comentariosAbertos = postId;
+  const p = posts.find(x => x.id === postId);
+  const input = document.getElementById("input-folha-comentario");
+  input.value = rascunhos.get("comentario:" + postId) || "";
+  input.placeholder = "Adicione um comentário para " + autorDe(p?.uid).username + "...";
+  document.getElementById("btn-folha-publicar").disabled = !input.value.trim();
+  document.getElementById("folha-avatar").replaceChildren(criarAvatar({ ...meuPerfil(), uid: meuUid }, 36));
+  renderFolhaComentarios();
+  mostrarModal(document.getElementById("modal-comentarios"));
+  document.getElementById("lista-comentarios").scrollTop = 0;
+}
+
+function fecharComentarios() {
+  if (!comentariosAbertos) return;
+  comentariosAbertos = null;
+  esconderModal(document.getElementById("modal-comentarios"));
+}
+
+function renderFolhaComentarios() {
+  const p = posts.find(x => x.id === comentariosAbertos);
+  if (!p) { // o post foi apagado com a aba aberta
+    fecharComentarios();
+    return;
+  }
+  const lista = document.getElementById("lista-comentarios");
+  const rolagem = lista.scrollTop;
+  const itens = [];
+  if (p.legenda) itens.push(criarComentarioFolha({ uid: p.uid, texto: p.legenda, data: p.data }, p, true));
+  const comentarios = comentariosPorPost.get(p.id) || [];
+  for (const c of comentarios) itens.push(criarComentarioFolha(c, p, false));
+  if (!comentarios.length) {
+    const vazio = el("li", "folha-vazio");
+    vazio.append(el("b", null, "Ainda não há comentários"), el("span", null, "Inicie a conversa."));
+    itens.push(vazio);
+  }
+  lista.replaceChildren(...itens);
+  if (rolarComentariosAteOFim) {
+    lista.scrollTop = lista.scrollHeight;
+    rolarComentariosAteOFim = false;
+  } else {
+    lista.scrollTop = rolagem;
+  }
+}
+
+function criarComentarioFolha(c, post, legenda) {
+  const autor = autorDe(c.uid);
+  const li = el("li", "coment" + (legenda ? " coment-legenda" : ""));
+  li.append(linkPerfil(c.uid, criarAvatar(autor, 36), "coment-avatar"));
+
+  const corpo = el("div", "coment-corpo");
+  const topo = el("p", "coment-topo");
+  topo.append(linkPerfil(c.uid, autor.username, "coment-nome"), " ", criarTempo(c.data, "tempo coment-tempo"));
+  const texto = el("p", "coment-texto", c.texto);
+  corpo.append(topo, texto);
+
+  if (!legenda) {
+    const acoes = el("div", "coment-acoes");
+    acoes.append(botaoTexto("Responder", "coment-acao", () => responderComentario(autor.username)));
+    // quem comentou e o dono do post podem apagar
+    if (c.uid === meuUid || post.uid === meuUid) {
+      acoes.append(botaoTexto("Apagar", "coment-acao", () => confirmarApagarComentario(c)));
+    }
+    corpo.append(acoes);
+  }
+  li.append(corpo);
+  return li;
+}
+
+function responderComentario(username) {
+  const input = document.getElementById("input-folha-comentario");
+  const mencao = "@" + username + " ";
+  if (!input.value.startsWith(mencao)) input.value = mencao + input.value.replace(/^@\S+\s/, "");
+  input.dispatchEvent(new Event("input"));
+  input.focus();
+  input.setSelectionRange(input.value.length, input.value.length);
+}
+
+(function prepararFolhaComentarios() {
+  const input = document.getElementById("input-folha-comentario");
+  const publicar = document.getElementById("btn-folha-publicar");
+  input.addEventListener("input", () => {
+    if (comentariosAbertos) rascunhos.set("comentario:" + comentariosAbertos, input.value);
+    publicar.disabled = !input.value.trim();
+  });
+  document.getElementById("form-folha-comentario").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const p = posts.find(x => x.id === comentariosAbertos);
+    if (!p || !input.value.trim()) return;
+    rolarComentariosAteOFim = true;
+    comentar(p, input);
+    publicar.disabled = true;
+  });
+  const emojis = document.getElementById("emojis-comentario");
+  for (const emoji of EMOJIS_RAPIDOS) {
+    const b = botaoTexto(emoji, "folha-emoji", () => {
+      // coloca o emoji onde está o cursor
+      const inicio = input.selectionStart ?? input.value.length;
+      const fim = input.selectionEnd ?? input.value.length;
+      input.value = (input.value.slice(0, inicio) + emoji + input.value.slice(fim)).slice(0, LIMITE_COMENTARIO);
+      input.dispatchEvent(new Event("input"));
+      input.focus();
+      const pos = Math.min(inicio + emoji.length, input.value.length);
+      input.setSelectionRange(pos, pos);
+    });
+    b.setAttribute("aria-label", "Inserir " + emoji);
+    emojis.append(b);
+  }
+  document.getElementById("btn-fechar-comentarios").addEventListener("click", fecharComentarios);
+})();
 
 // ══════════════════ PÁGINA DE UM POST ══════════════════
 function renderPaginaPost(conteudo, id) {
@@ -1403,6 +1523,7 @@ function esconderModal(modal) {
 }
 
 function fecharTodosOsModais() {
+  fecharComentarios();
   fecharNovaPublicacao(true);
   fecharModalPerfil();
   esconderModal(document.getElementById("modal-opcoes"));
@@ -1412,7 +1533,8 @@ function fecharTodosOsModais() {
 for (const [id, fechar] of [
   ["modal-publicar", () => fecharNovaPublicacao()],
   ["modal-perfil", () => fecharModalPerfil()],
-  ["modal-opcoes", () => esconderModal(document.getElementById("modal-opcoes"))]
+  ["modal-opcoes", () => esconderModal(document.getElementById("modal-opcoes"))],
+  ["modal-comentarios", () => fecharComentarios()]
 ]) {
   document.getElementById(id).addEventListener("click", (e) => {
     if (e.target === e.currentTarget) fechar();
@@ -1425,6 +1547,7 @@ document.addEventListener("keydown", (e) => {
   if (opcoes.classList.contains("aberto")) esconderModal(opcoes);
   else if (cameraAberta) fecharCamera();
   else if (document.getElementById("modal-publicar").classList.contains("aberto")) fecharNovaPublicacao();
+  else if (comentariosAbertos) fecharComentarios();
   else fecharModalPerfil();
 });
 
@@ -1546,7 +1669,7 @@ async function compartilhar() {
       curtidoPor: []
     });
     fecharNovaPublicacao(true);
-    mostrarToast("Sua publicação foi compartilhada");
+    mostrarConfirmacao("Publicação compartilhada");
     if (rotaAtual().tela !== "feed") location.hash = "#/";
     window.scrollTo(0, 0);
   } catch (e) {
@@ -1919,17 +2042,46 @@ document.getElementById("btn-salvar-perfil").addEventListener("click", async () 
 
   const botao = document.getElementById("btn-salvar-perfil");
   botao.disabled = true;
+  botao.textContent = "Salvando…";
   try {
     await setDoc(doc(db, COL_USUARIOS, meuUid), dados, { merge: true });
     usernameRecusado = "";
     fecharModalPerfil();
+    mostrarConfirmacao("Perfil atualizado");
   } catch (e) {
     console.error("Erro ao salvar o perfil:", e);
     mostrarErroPerfil("Não foi possível salvar o perfil. Tente de novo.");
   } finally {
     botao.disabled = false;
+    botao.textContent = "Concluir";
   }
 });
+
+// ══════════════════ CONFIRMAÇÃO ══════════════════
+// Círculo com as cores do Instagram que se desenha, um ✓ por cima e o texto; some sozinho
+function mostrarConfirmacao(texto) {
+  document.querySelector(".confirmacao")?.remove();
+  const caixa = el("div", "confirmacao");
+  caixa.setAttribute("role", "status");
+  caixa.innerHTML = `
+    <div class="confirmacao-caixa">
+      <svg viewBox="0 0 100 100" aria-hidden="true">
+        <defs>
+          <linearGradient id="grad-confirmacao" x1="0" y1="1" x2="1" y2="0">
+            <stop offset="0" stop-color="#feda75"/><stop offset=".3" stop-color="#fa7e1e"/>
+            <stop offset=".55" stop-color="#d62976"/><stop offset=".8" stop-color="#962fbf"/>
+            <stop offset="1" stop-color="#4f5bd5"/>
+          </linearGradient>
+        </defs>
+        <circle class="confirmacao-circulo" cx="50" cy="50" r="44"/>
+        <path class="confirmacao-check" d="M30 52 l14 14 l27 -30"/>
+      </svg>
+    </div>`;
+  caixa.querySelector(".confirmacao-caixa").append(el("p", null, texto));
+  document.body.append(caixa);
+  setTimeout(() => caixa.classList.add("saindo"), 1700);
+  setTimeout(() => caixa.remove(), 2100);
+}
 
 // o tempo relativo ("2 min") anda sozinho
 setInterval(() => {
