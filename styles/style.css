@@ -1365,6 +1365,134 @@ body.logado #app {
   text-transform: uppercase;
 }
 
+/* números do perfil que abrem a lista de seguidores e seguindo */
+.perfil-numero-link {
+  display: inherit;
+  flex-direction: inherit;
+  color: inherit;
+}
+
+/* ══════════════════ SEGUIDORES E SEGUINDO ══════════════════ */
+.coluna-conexoes {
+  max-width: 600px;
+  margin: 0 auto;
+}
+
+.conexoes-cab {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 52px;
+  padding: 0 8px;
+}
+
+.conexoes-cab .btn-acao {
+  font-size: 22px;
+}
+
+.conexoes-cab h2 {
+  font-size: 18px;
+  font-weight: 700;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conexoes-abas {
+  display: flex;
+  border-bottom: 1px solid var(--borda);
+}
+
+.conexoes-aba {
+  flex: 1;
+  text-align: center;
+  padding: 12px 8px;
+  margin-bottom: -1px;
+  font-size: 15px;
+  color: var(--texto-2);
+  border-bottom: 2px solid transparent;
+  white-space: nowrap;
+}
+
+.conexoes-aba.ativa {
+  color: var(--texto);
+  font-weight: 600;
+  border-bottom-color: var(--texto);
+}
+
+.conexoes-lista {
+  list-style: none;
+  padding: 8px 0;
+}
+
+.conexao {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px 8px 16px;
+}
+
+.conexao-pessoa {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.conexao-pessoa .avatar {
+  flex-shrink: 0;
+}
+
+.conexao-textos {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.conexao-textos b,
+.conexao-textos span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conexao-textos b {
+  font-weight: 600;
+}
+
+.conexao-textos span {
+  color: var(--texto-2);
+}
+
+.conexao-botao {
+  flex-shrink: 0;
+  padding: 7px 14px;
+}
+
+.conexao-remover {
+  font-size: 18px;
+  flex-shrink: 0;
+}
+
+@media (hover: hover) {
+  .perfil-numero-link:hover b,
+  .conexao-pessoa:hover b {
+    text-decoration: underline;
+  }
+}
+
+@media (max-width: 360px) {
+  .conexao {
+    padding-left: 10px;
+  }
+  .conexao-botao {
+    padding: 7px 10px;
+  }
+}
+
 /* ══════════════════ AVISOS E CARREGANDO ══════════════════ */
 .carregando {
   display: flex;

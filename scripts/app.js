@@ -1,6 +1,6 @@
 // A chave fica em scripts/config.js, que não vai para o Git: na publicação ele é
 // criado a partir do segredo FIREBASE_API_KEY (veja o README).
-import { FIREBASE_API_KEY } from "./config.js?v=20261221j";
+import { FIREBASE_API_KEY } from "./config.js?v=20261221k";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-app.js";
 import {
   getAuth,
@@ -433,9 +433,12 @@ function erroDeLeitura(erro) {
 }
 
 // ══════════════════ ROTAS ══════════════════
-// #/ (feed), #/buscar, #/p/<id do post> e #/u/<uid>
+// #/ (feed), #/buscar, #/p/<id do post>, #/u/<uid> e #/u/<uid>/seguidores (ou /seguindo)
 function rotaAtual() {
-  const [, tela, id] = location.hash.split("/");
+  const [, tela, id, aba] = location.hash.split("/");
+  if (tela === "u" && id && (aba === "seguidores" || aba === "seguindo")) {
+    return { tela: "conexoes", id: decodeURIComponent(id), aba };
+  }
   if (tela === "u" && id) return { tela: "perfil", id: decodeURIComponent(id) };
   if (tela === "p" && id) return { tela: "post", id: decodeURIComponent(id) };
   if (tela === "buscar") return { tela: "buscar" };
@@ -484,6 +487,7 @@ function render() {
   const foco = guardarFoco();
   atualizarTopo(rota);
   if (rota.tela === "perfil") renderPerfil(conteudo, rota.id);
+  else if (rota.tela === "conexoes") renderConexoes(conteudo, rota.id, rota.aba);
   else if (rota.tela === "post") renderPaginaPost(conteudo, rota.id);
   else if (rota.tela === "buscar") renderBusca(conteudo);
   else renderFeed(conteudo);
@@ -923,13 +927,19 @@ function renderPerfil(conteudo, uid) {
   }
 
   const numeros = el("ul", "perfil-numeros");
-  for (const [n, um, varios] of [
+  for (const [n, um, varios, aba] of [
     [doPerfil.length, "post", "posts"],
-    [contarSeguidores(uid), "seguidor", "seguidores"],
-    [seguindo, "seguindo", "seguindo"]
+    [contarSeguidores(uid), "seguidor", "seguidores", "seguidores"],
+    [seguindo, "seguindo", "seguindo", "seguindo"]
   ]) {
     const li = el("li");
-    li.append(el("b", null, numero(n)), el("span", null, " " + (n === 1 ? um : varios)));
+    // seguidores e seguindo abrem a lista de pessoas
+    const alvo = aba ? el("a", "perfil-numero-link") : li;
+    if (aba) {
+      alvo.href = "#/u/" + encodeURIComponent(uid) + "/" + aba;
+      li.append(alvo);
+    }
+    alvo.append(el("b", null, numero(n)), el("span", null, " " + (n === 1 ? um : varios)));
     numeros.append(li);
   }
 
@@ -956,6 +966,98 @@ function renderPerfil(conteudo, uid) {
     coluna.append(aviso("fa-solid fa-camera", "Ainda não há publicações"));
   }
   conteudo.replaceChildren(coluna);
+}
+
+// ══════════════════ SEGUIDORES E SEGUINDO ══════════════════
+function seguidoresDe(uid) {
+  return [...perfis.entries()].filter(([, p]) => (p.seguindo || []).includes(uid)).map(([id]) => id);
+}
+
+function renderConexoes(conteudo, uid, aba) {
+  const perfil = perfis.get(uid);
+  if (!perfil) {
+    conteudo.replaceChildren(criarBarraVoltar("Perfil"), aviso("fa-regular fa-face-frown", "Esta página não está disponível",
+      "O link pode estar quebrado ou o perfil foi removido."));
+    return;
+  }
+  const eu = uid === meuUid;
+  const seguidores = seguidoresDe(uid);
+  const seguindo = (perfil.seguindo || []).filter(x => perfis.has(x));
+  const base = "#/u/" + encodeURIComponent(uid);
+
+  const coluna = el("div", "coluna-conexoes");
+
+  const cab = el("header", "conexoes-cab");
+  cab.append(botaoIcone("fa-solid fa-arrow-left", "Voltar ao perfil", () => {
+    location.hash = base;
+  }, "btn-acao"), el("h2", null, perfil.username));
+
+  // abas: trocar de aba não empilha no histórico, assim "voltar" sai da lista
+  const abas = el("nav", "conexoes-abas");
+  abas.setAttribute("aria-label", "Seguidores e seguindo");
+  for (const [chave, n, um, varios] of [
+    ["seguidores", seguidores.length, "seguidor", "seguidores"],
+    ["seguindo", seguindo.length, "seguindo", "seguindo"]
+  ]) {
+    const link = el("a", "conexoes-aba" + (aba === chave ? " ativa" : ""), numero(n) + " " + (n === 1 ? um : varios));
+    link.href = base + "/" + chave;
+    if (aba === chave) link.setAttribute("aria-current", "page");
+    link.addEventListener("click", (e) => {
+      e.preventDefault();
+      location.replace(link.href);
+    });
+    abas.append(link);
+  }
+
+  coluna.append(cab, abas);
+
+  const lista = aba === "seguidores" ? seguidores : seguindo;
+  if (!lista.length) {
+    const vazio = aba === "seguidores"
+      ? ["Seguidores", eu ? "Você verá aqui todas as pessoas que seguem você." : "Ninguém segue este perfil ainda."]
+      : ["Seguindo", eu ? "Quando você seguir pessoas, elas aparecerão aqui." : "Este perfil ainda não segue ninguém."];
+    coluna.append(aviso("fa-solid fa-user-group", ...vazio));
+  } else {
+    const ul = el("ul", "conexoes-lista");
+    // você primeiro, depois em ordem alfabética
+    const ordenada = [...lista].sort((a, b) => {
+      if (a === meuUid) return -1;
+      if (b === meuUid) return 1;
+      return (perfis.get(a)?.username || "").localeCompare(perfis.get(b)?.username || "");
+    });
+    for (const outro of ordenada) ul.append(criarLinhaConexao(outro, eu && aba === "seguindo"));
+    coluna.append(ul);
+  }
+  conteudo.replaceChildren(coluna);
+}
+
+function criarLinhaConexao(uid, podeDeixarDeSeguir) {
+  const autor = autorDe(uid);
+  const perfil = perfis.get(uid);
+  const li = el("li", "conexao");
+
+  const link = el("a", "conexao-pessoa");
+  link.href = "#/u/" + encodeURIComponent(uid);
+  const textos = el("span", "conexao-textos");
+  textos.append(el("b", null, autor.username));
+  const detalhe = uid === meuUid ? "Você" : perfil?.nome;
+  if (detalhe) textos.append(el("span", null, detalhe));
+  link.append(criarAvatar(autor, 54), textos);
+
+  const verPerfil = botaoTexto("Ver perfil", "btn-cinza conexao-botao", () => {
+    location.hash = "#/u/" + encodeURIComponent(uid);
+  });
+
+  li.append(link, verPerfil);
+  if (podeDeixarDeSeguir) {
+    li.append(botaoIcone("fa-solid fa-xmark", "Deixar de seguir " + autor.username, () => {
+      abrirOpcoes({
+        titulo: "Deixar de seguir @" + autor.username + "?",
+        itens: [{ rotulo: "Deixar de seguir", perigo: true, acao: () => alternarSeguir(uid) }]
+      });
+    }, "btn-acao conexao-remover"));
+  }
+  return li;
 }
 
 // ══════════════════ AÇÕES ══════════════════
