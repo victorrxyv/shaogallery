@@ -600,7 +600,7 @@ body.logado #app {
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  width: 94px;
+  width: 88px;
   flex-shrink: 0;
 }
 

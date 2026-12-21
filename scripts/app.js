@@ -35,7 +35,7 @@ import {
 // avisa na tela em vez de ficar parado no logo
 async function lerChave() {
   try {
-    return (await import("./config.js?v=20261221s")).FIREBASE_API_KEY;
+    return (await import("./config.js?v=20261221t")).FIREBASE_API_KEY;
   } catch (erro) {
     console.error("Não foi possível carregar scripts/config.js:", erro);
     const tela = document.getElementById("tela-inicial");
@@ -571,7 +571,7 @@ function criarBarraPerfis(seguindo) {
   const eu = el("button", "story");
   eu.type = "button";
   const meuAvatar = el("span", "story-foto story-eu");
-  meuAvatar.append(criarAvatar({ ...meuPerfil(), uid: meuUid }, 86));
+  meuAvatar.append(criarAvatar({ ...meuPerfil(), uid: meuUid }, 80));
   const mais = el("span", "story-mais");
   mais.append(icone("fa-solid fa-plus"));
   meuAvatar.append(mais);
@@ -586,7 +586,7 @@ function criarBarraPerfis(seguindo) {
     const item = el("a", "story");
     item.href = "#/u/" + encodeURIComponent(uid);
     const foto = el("span", "story-foto story-anel");
-    foto.append(criarAvatar(autor, 86));
+    foto.append(criarAvatar(autor, 80));
     item.append(foto, el("span", "story-nome", autor.username));
     barra.append(item);
   }
