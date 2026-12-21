@@ -1,0 +1,94 @@
+rules_version = '2';
+
+// Regras de segurança do Firestore do Shaogallery.
+// Para valerem em produção, cole este arquivo em
+// Firebase Console → Firestore Database → Regras → Publicar.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function logado() {
+      return request.auth != null;
+    }
+
+    // a lista ganhou OU perdeu exatamente o uid de quem está pedindo (e nada mais)
+    function alternouSoOProprio(antes, depois) {
+      return (depois.size() == antes.size() + 1 && depois.hasAll(antes)
+              && request.auth.uid in depois && !(request.auth.uid in antes))
+          || (antes.size() == depois.size() + 1 && antes.hasAll(depois)
+              && request.auth.uid in antes && !(request.auth.uid in depois));
+    }
+
+    function soMudou(campos) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(campos);
+    }
+
+    function jpegValido(valor, maximo) {
+      return valor is string
+        && valor.size() <= maximo
+        && valor.matches('^data:image/jpeg;base64,[A-Za-z0-9+/=]+$');
+    }
+
+    // ── Perfis ── cada um só cria e edita o próprio. "seguindo" = uids que a pessoa segue.
+    function igPerfilValido(uid) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['nome', 'username', 'bio', 'foto', 'seguindo', 'criadoEm'])
+        && d.username is string && d.username.matches('^[a-z0-9._]{1,30}$')
+        && d.get('nome', '') is string && d.get('nome', '').size() <= 50
+        && d.get('bio', '') is string && d.get('bio', '').size() <= 150
+        && (!('foto' in d) || jpegValido(d.foto, 200000))
+        && d.get('seguindo', []) is list
+        && d.get('seguindo', []).size() <= 2000
+        && !(uid in d.get('seguindo', []))
+        && (request.method == 'create'
+              ? d.criadoEm == request.time
+              : d.get('criadoEm', null) == resource.data.get('criadoEm', null));
+    }
+
+    match /ig_usuarios/{uid} {
+      allow read: if logado();
+      allow create, update: if logado() && request.auth.uid == uid && igPerfilValido(uid);
+    }
+
+    // ── Publicações ── sempre com uma foto JPEG (data URL); legenda opcional.
+    match /ig_posts/{postId} {
+      allow read: if logado();
+
+      allow create: if logado()
+        && request.resource.data.keys().hasOnly(['uid', 'legenda', 'imagem', 'data', 'curtidoPor'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.data == request.time
+        && request.resource.data.legenda is string
+        && request.resource.data.legenda.size() <= 2200
+        && jpegValido(request.resource.data.imagem, 500000)
+        && request.resource.data.curtidoPor is list
+        && request.resource.data.curtidoPor.size() == 0;
+
+      // curtir/descurtir: só mexe na própria entrada da lista
+      allow update: if logado()
+        && soMudou(['curtidoPor'])
+        && alternouSoOProprio(resource.data.get('curtidoPor', []), request.resource.data.get('curtidoPor', []));
+
+      // só o dono apaga
+      allow delete: if logado() && resource.data.uid == request.auth.uid;
+    }
+
+    // ── Comentários ── postUid (dono do post) fica no comentário para ele poder apagar.
+    match /ig_comentarios/{comentarioId} {
+      allow read: if logado();
+
+      allow create: if logado()
+        && request.resource.data.keys().hasOnly(['postId', 'postUid', 'uid', 'texto', 'data'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.data == request.time
+        && request.resource.data.texto is string
+        && request.resource.data.texto.size() > 0
+        && request.resource.data.texto.size() <= 300
+        && request.resource.data.postId is string
+        && get(/databases/$(database)/documents/ig_posts/$(request.resource.data.postId)).data.uid == request.resource.data.postUid;
+
+      // apaga quem escreveu ou o dono do post
+      allow delete: if logado()
+        && (resource.data.uid == request.auth.uid || resource.data.postUid == request.auth.uid);
+    }
+  }
+}

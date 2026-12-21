@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.6.0/css/all.min.css" integrity="sha512-Kc323vGBEqzTmouAECnVceyQqyqdsSiqLQISBL29aUW4U/M7pSPA/gEUZQqv1cwx4OnYxTxve5UMg5GT6L4JJg==" crossorigin="anonymous" referrerpolicy="no-referrer"/>
+  <!-- ?v= muda a cada versão publicada, para o navegador não juntar página nova com código antigo do cache -->
+  <link rel="stylesheet" href="styles/style.css?v=20261221g">
+  <title>Shaogallery</title>
+</head>
+<body class="iniciando">
+
+  <!-- aparece enquanto o Firebase descobre se a pessoa já está logada -->
+  <div id="tela-inicial" aria-hidden="true">
+    <img src="img/logo.png" alt="">
+  </div>
+
+  <!-- ══════════════════ LOGIN / CADASTRO ══════════════════ -->
+  <main id="pagina-login">
+    <div class="login-coluna">
+      <section class="login-card">
+        <h1 class="login-logo"><img src="img/logo.png" alt="Shaogallery"></h1>
+        <p class="login-sub" id="login-sub" hidden>Cadastre-se para ver fotos dos seus amigos.</p>
+
+        <!-- form: o Enter envia, e o navegador oferece salvar a senha -->
+        <form class="login-form" id="form-login" novalidate>
+          <div class="campo-flutuante">
+            <input id="email" type="email" placeholder=" " autocomplete="email" autocapitalize="none" spellcheck="false">
+            <label for="email">Email</label>
+          </div>
+
+          <!-- campos só de cadastro -->
+          <div id="campos-cadastro" hidden>
+            <div class="campo-flutuante">
+              <input id="nome" type="text" placeholder=" " maxlength="50" autocomplete="name">
+              <label for="nome">Nome completo</label>
+            </div>
+            <div class="campo-flutuante">
+              <input id="username" type="text" placeholder=" " maxlength="31" autocomplete="username" autocapitalize="none" spellcheck="false">
+              <label for="username">Nome de usuário</label>
+            </div>
+          </div>
+
+          <div class="campo-flutuante com-botao">
+            <input id="senha" type="password" placeholder=" " autocomplete="current-password">
+            <label for="senha">Senha</label>
+            <button type="button" class="btn-ver-senha" id="btn-ver-senha" hidden>Mostrar</button>
+          </div>
+
+          <button type="submit" class="btn-azul btn-largo" id="btn-acao" disabled>Entrar</button>
+          <p class="login-erro" id="login-erro" role="alert" hidden></p>
+        </form>
+      </section>
+
+      <section class="login-card login-trocar">
+        <span id="texto-alternar">Não tem uma conta?</span>
+        <a href="#" id="link-alternar">Cadastre-se</a>
+      </section>
+    </div>
+  </main>
+
+  <!-- ══════════════════ APP ══════════════════ -->
+  <div id="app">
+
+    <!-- topo (só no celular) -->
+    <header class="topo">
+      <a href="#/" class="topo-logo" aria-label="Página inicial"><img src="img/logo.png" alt="Shaogallery"></a>
+      <button type="button" class="topo-botao" data-acao="nova-publicacao" aria-label="Nova publicação">
+        <i class="fa-regular fa-square-plus" aria-hidden="true"></i>
+      </button>
+    </header>
+
+    <!-- menu: embaixo no celular, na lateral no computador -->
+    <nav class="menu" aria-label="Menu principal">
+      <a href="#/" class="menu-logo" aria-label="Página inicial">
+        <img src="img/logo.png" alt="Shaogallery" class="menu-logo-img">
+        <i class="fa-solid fa-camera-retro menu-logo-icone" aria-hidden="true"></i>
+      </a>
+      <a href="#/" class="menu-item" data-rota="feed">
+        <i class="fa-solid fa-house" aria-hidden="true"></i><span>Página inicial</span>
+      </a>
+      <a href="#/buscar" class="menu-item" data-rota="buscar">
+        <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><span>Pesquisa</span>
+      </a>
+      <button type="button" class="menu-item" data-acao="nova-publicacao">
+        <i class="fa-regular fa-square-plus" aria-hidden="true"></i><span>Criar</span>
+      </button>
+      <a href="#/" class="menu-item" data-rota="perfil" id="menu-perfil">
+        <span class="menu-avatar" id="menu-avatar"></span><span>Perfil</span>
+      </a>
+      <button type="button" class="menu-item menu-sair" data-acao="sair">
+        <i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i><span>Sair</span>
+      </button>
+    </nav>
+
+    <!-- o app.js desenha aqui a tela atual: feed, pesquisa, publicação ou perfil -->
+    <main class="conteudo" id="conteudo"></main>
+  </div>
+
+  <!-- ══════════════════ NOVA PUBLICAÇÃO ══════════════════ -->
+  <div class="modal-overlay" id="modal-publicar" role="dialog" aria-modal="true" aria-labelledby="titulo-publicar">
+    <article class="modal-box modal-publicar">
+      <header class="modal-cab">
+        <button type="button" class="modal-cab-lado" id="btn-fechar-publicar" aria-label="Fechar">
+          <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+        </button>
+        <h2 id="titulo-publicar">Criar nova publicação</h2>
+        <button type="button" class="modal-cab-lado link-azul" id="btn-compartilhar" hidden>Compartilhar</button>
+      </header>
+
+      <!-- passo 1: escolher a foto -->
+      <label class="publicar-escolher" id="publicar-escolher">
+        <i class="fa-regular fa-images" aria-hidden="true"></i>
+        <span class="publicar-escolher-texto">Arraste a foto aqui</span>
+        <span class="btn-azul">Selecionar do dispositivo</span>
+        <input type="file" id="input-imagem" accept="image/*" hidden>
+      </label>
+
+      <!-- passo 2: legenda -->
+      <div class="publicar-legenda" id="publicar-legenda" hidden>
+        <div class="publicar-previa">
+          <img id="previa-img" alt="Foto escolhida">
+          <button type="button" class="publicar-trocar" id="btn-trocar-foto">Trocar foto</button>
+        </div>
+        <div class="publicar-lado">
+          <p class="publicar-quem" id="publicar-quem"></p>
+          <label for="legenda" class="sr-only">Legenda</label>
+          <textarea id="legenda" rows="6" maxlength="2200" placeholder="Escreva uma legenda..."></textarea>
+          <p class="publicar-contador" id="contador-legenda">0/2.200</p>
+        </div>
+      </div>
+    </article>
+  </div>
+
+  <!-- ══════════════════ EDITAR PERFIL ══════════════════ -->
+  <div class="modal-overlay" id="modal-perfil" role="dialog" aria-modal="true" aria-labelledby="titulo-editar-perfil">
+    <article class="modal-box modal-perfil">
+      <header class="modal-cab">
+        <button type="button" class="modal-cab-lado" id="btn-fechar-perfil" aria-label="Fechar">
+          <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+        </button>
+        <h2 id="titulo-editar-perfil">Editar perfil</h2>
+        <button type="button" class="modal-cab-lado link-azul" id="btn-salvar-perfil">Concluir</button>
+      </header>
+
+      <div class="modal-corpo">
+        <!-- aparece quando a conta ainda não tem perfil salvo -->
+        <p class="aviso-perfil" id="aviso-perfil" hidden>Complete seu perfil para continuar.</p>
+
+        <div class="editar-foto">
+          <span id="preview-foto"></span>
+          <div class="editar-foto-textos">
+            <p class="editar-foto-nome" id="editar-foto-nome"></p>
+            <label class="link-azul">
+              Alterar foto do perfil
+              <input type="file" id="input-foto" accept="image/*" hidden>
+            </label>
+            <button type="button" class="link-vermelho" id="btn-remover-foto">Remover foto</button>
+          </div>
+        </div>
+
+        <label class="campo">Nome
+          <input id="edit-nome" type="text" maxlength="50" autocomplete="name">
+        </label>
+        <label class="campo">Nome de usuário
+          <input id="edit-username" type="text" maxlength="31" autocomplete="username" autocapitalize="none" spellcheck="false">
+          <small>Letras minúsculas, números, ponto e _ (até 30).</small>
+        </label>
+        <label class="campo">Bio
+          <textarea id="edit-bio" maxlength="150" rows="3"></textarea>
+        </label>
+        <p class="login-erro" id="erro-perfil" role="alert" hidden></p>
+      </div>
+    </article>
+  </div>
+
+  <!-- ══════════════════ OPÇÕES / CONFIRMAÇÃO ══════════════════ -->
+  <div class="modal-overlay" id="modal-opcoes" role="dialog" aria-modal="true" aria-label="Opções">
+    <article class="modal-box modal-opcoes" id="opcoes-caixa"></article>
+  </div>
+
+  <!-- aviso rápido, ex.: "Link copiado" -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="scripts/app.js?v=20261221g"></script>
+</body>
+</html>

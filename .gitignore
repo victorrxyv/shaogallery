@@ -1,0 +1,5 @@
+# logs dos emuladores do Firebase
+*-debug.log
+
+# chave do Firebase: criada na publicação a partir do segredo FIREBASE_API_KEY
+scripts/config.js

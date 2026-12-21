@@ -1,0 +1,6 @@
+{
+  "framework": null,
+  "installCommand": "",
+  "buildCommand": "node ferramentas/gerar-config.mjs",
+  "outputDirectory": "."
+}

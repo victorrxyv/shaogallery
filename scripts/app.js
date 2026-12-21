@@ -1,0 +1,1485 @@
+// A chave fica em scripts/config.js, que não vai para o Git: na publicação ele é
+// criado a partir do segredo FIREBASE_API_KEY (veja o README).
+import { FIREBASE_API_KEY } from "./config.js?v=20261221g";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-app.js";
+import {
+  getAuth,
+  connectAuthEmulator,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  signOut,
+  onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/12.12.0/firebase-auth.js";
+import {
+  getFirestore,
+  connectFirestoreEmulator,
+  collection,
+  addDoc,
+  onSnapshot,
+  query,
+  where,
+  getDocs,
+  orderBy,
+  serverTimestamp,
+  doc,
+  setDoc,
+  updateDoc,
+  writeBatch,
+  arrayUnion,
+  arrayRemove,
+  deleteField
+} from "https://www.gstatic.com/firebasejs/12.12.0/firebase-firestore.js";
+
+// Projeto do Firebase do Shaogallery (shaogalerry-ced4b). Os dados do banco
+// são protegidos pelas regras (firestore.rules).
+const firebaseConfig = {
+  apiKey: FIREBASE_API_KEY,
+  authDomain: "shaogalerry-ced4b.firebaseapp.com",
+  projectId: "shaogalerry-ced4b",
+  storageBucket: "shaogalerry-ced4b.firebasestorage.app",
+  messagingSenderId: "1047365181111",
+  appId: "1:1047365181111:web:fdf9ffb19e13ebc916b732"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+// Testes locais: quando o site é aberto pelo emulador do Firebase
+// (firebase emulators:start, porta 15000), usa o Auth e o Firestore locais.
+if (location.port === "15000") {
+  connectAuthEmulator(auth, `http://${location.hostname}:19099`, { disableWarnings: true });
+  connectFirestoreEmulator(db, location.hostname, 18080);
+}
+
+const COL_USUARIOS = "ig_usuarios";
+const COL_POSTS = "ig_posts";
+const COL_COMENTARIOS = "ig_comentarios";
+
+const LIMITE_LEGENDA = 2200;
+const LIMITE_COMENTARIO = 300;
+const USERNAME_VALIDO = /^[a-z0-9._]{1,30}$/;
+const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+
+// ══════════════════ ESTADO ══════════════════
+let meuUid = null;
+let perfis = new Map();            // uid → perfil
+let posts = [];                    // do mais novo para o mais antigo
+let comentariosPorPost = new Map(); // postId → comentários, do mais antigo para o mais novo
+let carregou = { perfis: false, posts: false, comentarios: false };
+let erroAoCarregar = false;
+let cancelarListeners = [];
+let cadastroEmAndamento = false;
+let usernameRecusado = "";         // @ que já estava em uso no cadastro
+let jaPediuPerfil = false;
+const rascunhos = new Map();       // textos digitados (comentários, pesquisa), que sobrevivem aos redesenhos
+const imagens = new Map();         // <img> já decodificadas, para a foto não piscar a cada redesenho
+const animacoes = new Map();       // chave → início, para a animação continuar depois de redesenhar
+
+const meuPerfil = () => perfis.get(meuUid);
+
+// ══════════════════ HELPERS DE DOM ══════════════════
+// Tudo que vem do usuário entra como texto (textContent/append), nunca como HTML.
+function el(tag, classe, texto) {
+  const e = document.createElement(tag);
+  if (classe) e.className = classe;
+  if (texto !== undefined) e.textContent = texto;
+  return e;
+}
+
+function icone(classe) {
+  const i = el("i", classe);
+  i.setAttribute("aria-hidden", "true");
+  return i;
+}
+
+function botaoIcone(classeIcone, rotulo, aoClicar, classe = "btn-acao") {
+  const b = el("button", classe);
+  b.type = "button";
+  b.title = rotulo;
+  b.setAttribute("aria-label", rotulo);
+  b.append(icone(classeIcone));
+  b.addEventListener("click", (e) => {
+    e.stopPropagation();
+    aoClicar(e);
+  });
+  return b;
+}
+
+function botaoTexto(texto, classe, aoClicar) {
+  const b = el("button", classe, texto);
+  b.type = "button";
+  b.addEventListener("click", aoClicar);
+  return b;
+}
+
+function aviso(classeIcone, titulo, texto) {
+  const caixa = el("div", "vazio");
+  const circulo = el("span", "vazio-icone");
+  circulo.append(icone(classeIcone));
+  caixa.append(circulo, el("h2", null, titulo));
+  if (texto) caixa.append(el("p", null, texto));
+  return caixa;
+}
+
+function numero(n) {
+  return n.toLocaleString("pt-BR");
+}
+
+function plural(n, um, varios) {
+  return `${numero(n)} ${n === 1 ? um : varios}`;
+}
+
+function normalizar(texto) {
+  return (texto || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+}
+
+// Repete uma animação que começou antes do último redesenho, do ponto em que parou
+function marcarAnimacao(chave) {
+  animacoes.set(chave, performance.now());
+}
+
+function aplicarAnimacao(elemento, chave, duracao, classe) {
+  const inicio = animacoes.get(chave);
+  if (inicio === undefined) return;
+  const passou = performance.now() - inicio;
+  if (passou >= duracao) {
+    animacoes.delete(chave);
+    return;
+  }
+  elemento.classList.add(classe);
+  elemento.style.animationDelay = `-${Math.round(passou)}ms`;
+}
+
+let timerToast;
+function mostrarToast(texto) {
+  const toast = document.getElementById("toast");
+  toast.textContent = texto;
+  toast.classList.add("visivel");
+  clearTimeout(timerToast);
+  timerToast = setTimeout(() => toast.classList.remove("visivel"), 2500);
+}
+
+// ══════════════════ AVATARES E TEMPO ══════════════════
+// pessoa = { uid, username, foto }: mostra a foto ou, sem foto, a silhueta cinza
+function criarAvatar(pessoa, tamanho = 32) {
+  const foto = pessoa?.foto;
+  let avatar;
+  if (typeof foto === "string" && foto.startsWith("data:image/")) {
+    avatar = el("img", "avatar");
+    avatar.src = foto;
+    avatar.alt = "";
+  } else {
+    avatar = el("span", "avatar avatar-vazio");
+    avatar.append(icone("fa-solid fa-user"));
+    avatar.setAttribute("aria-hidden", "true");
+  }
+  avatar.style.setProperty("--tam", tamanho + "px");
+  return avatar;
+}
+
+function autorDe(uid) {
+  const perfil = perfis.get(uid);
+  return perfil
+    ? { uid, username: perfil.username || "", nome: perfil.nome || "", foto: perfil.foto || null }
+    : { uid: null, username: "usuário", nome: "", foto: null };
+}
+
+function linkPerfil(uid, conteudo, classe) {
+  const e = el(uid && perfis.has(uid) ? "a" : "span", classe);
+  if (e.tagName === "A") e.href = "#/u/" + encodeURIComponent(uid);
+  e.append(conteudo);
+  return e;
+}
+
+function tempoCurto(data) {
+  const segundos = Math.max(0, Math.floor((Date.now() - data.getTime()) / 1000));
+  if (segundos < 60) return "agora";
+  if (segundos < 3600) return Math.floor(segundos / 60) + " min";
+  if (segundos < 86400) return Math.floor(segundos / 3600) + " h";
+  if (segundos < 7 * 86400) return Math.floor(segundos / 86400) + " d";
+  if (segundos < 5 * 7 * 86400) return Math.floor(segundos / (7 * 86400)) + " sem";
+  const texto = `${data.getDate()} de ${MESES[data.getMonth()]}`;
+  return data.getFullYear() === new Date().getFullYear() ? texto : `${texto} de ${data.getFullYear()}`;
+}
+
+function criarTempo(timestamp, classe = "tempo") {
+  const data = timestamp?.toDate ? timestamp.toDate() : new Date();
+  const t = el("time", classe, tempoCurto(data));
+  t.dateTime = data.toISOString();
+  t.title = data.toLocaleString("pt-BR");
+  return t;
+}
+
+// ══════════════════ LOGIN / CADASTRO ══════════════════
+let modoAtual = "login";
+
+function definirModo(modo) {
+  modoAtual = modo;
+  const cadastro = modo === "cadastro";
+  document.getElementById("campos-cadastro").hidden = !cadastro;
+  document.getElementById("login-sub").hidden = !cadastro;
+  document.getElementById("btn-acao").textContent = cadastro ? "Cadastre-se" : "Entrar";
+  document.getElementById("texto-alternar").textContent = cadastro ? "Tem uma conta?" : "Não tem uma conta?";
+  document.getElementById("link-alternar").textContent = cadastro ? "Conecte-se" : "Cadastre-se";
+  // o navegador sugere uma senha nova no cadastro e a salva no login
+  document.getElementById("senha").autocomplete = cadastro ? "new-password" : "current-password";
+  mostrarErroLogin("");
+  atualizarBotaoLogin();
+}
+
+function camposDoLogin() {
+  return {
+    email: document.getElementById("email").value.trim(),
+    senha: document.getElementById("senha").value,
+    nome: document.getElementById("nome").value.trim().slice(0, 50),
+    username: limparUsername(document.getElementById("username").value)
+  };
+}
+
+// como no Instagram, o botão só acende quando os campos estão preenchidos
+function atualizarBotaoLogin() {
+  const c = camposDoLogin();
+  const ok = c.email && c.senha.length >= 1 && (modoAtual === "login" || c.username);
+  document.getElementById("btn-acao").disabled = !ok;
+  document.getElementById("btn-ver-senha").hidden = !c.senha;
+}
+
+function mostrarErroLogin(texto) {
+  const erro = document.getElementById("login-erro");
+  erro.textContent = texto;
+  erro.hidden = !texto;
+}
+
+// Mensagens do Firebase traduzidas para algo que a pessoa entenda
+function mensagemDeErroAuth(e) {
+  const mensagens = {
+    "auth/invalid-credential": "Email ou senha incorretos. Confira e tente de novo.",
+    "auth/wrong-password": "Email ou senha incorretos. Confira e tente de novo.",
+    "auth/user-not-found": "Email ou senha incorretos. Confira e tente de novo.",
+    "auth/invalid-email": "Esse email não é válido.",
+    "auth/email-already-in-use": "Esse email já tem uma conta. Toque em Conecte-se.",
+    "auth/weak-password": "A senha precisa ter pelo menos 6 caracteres.",
+    "auth/missing-password": "Digite a senha.",
+    "auth/too-many-requests": "Muitas tentativas seguidas. Espere um pouco e tente de novo.",
+    "auth/network-request-failed": "Sem conexão com a internet. Tente de novo."
+  };
+  return mensagens[e?.code] || "Não deu certo. Tente de novo.";
+}
+
+function limparUsername(texto) {
+  return texto.trim().replace(/^@+/, "").toLowerCase();
+}
+
+async function usernameEmUso(username, excetoUid) {
+  const snap = await getDocs(query(collection(db, COL_USUARIOS), where("username", "==", username)));
+  return snap.docs.some(d => d.id !== excetoUid);
+}
+
+async function entrarOuCadastrar(evento) {
+  evento.preventDefault();
+  const c = camposDoLogin();
+  const botao = document.getElementById("btn-acao");
+  mostrarErroLogin("");
+  if (botao.disabled) return;
+
+  const textoDoBotao = botao.textContent;
+  const carregando = (sim) => {
+    botao.disabled = sim;
+    botao.textContent = sim ? (modoAtual === "login" ? "Entrando…" : "Criando conta…") : textoDoBotao;
+  };
+
+  if (modoAtual === "login") {
+    carregando(true);
+    try {
+      await signInWithEmailAndPassword(auth, c.email, c.senha);
+    } catch (e) {
+      mostrarErroLogin(mensagemDeErroAuth(e));
+    } finally {
+      carregando(false);
+    }
+    return;
+  }
+
+  if (!USERNAME_VALIDO.test(c.username)) {
+    mostrarErroLogin("O nome de usuário pode ter até 30 caracteres: letras minúsculas, números, ponto e _.");
+    return;
+  }
+
+  cadastroEmAndamento = true;
+  carregando(true);
+  try {
+    const cred = await createUserWithEmailAndPassword(auth, c.email, c.senha);
+    // só dá para conferir o @ depois de logado (as regras exigem login para ler)
+    if (await usernameEmUso(c.username, cred.user.uid)) {
+      usernameRecusado = c.username;
+    } else {
+      await setDoc(doc(db, COL_USUARIOS, cred.user.uid), {
+        nome: c.nome,
+        username: c.username,
+        bio: "",
+        seguindo: [],
+        criadoEm: serverTimestamp()
+      });
+    }
+  } catch (e) {
+    console.error("Erro no cadastro:", e);
+    mostrarErroLogin(mensagemDeErroAuth(e));
+  } finally {
+    cadastroEmAndamento = false;
+    carregando(false);
+    verificarPerfilCompleto();
+  }
+}
+
+async function sair() {
+  try {
+    await signOut(auth);
+  } catch (e) {
+    alert("Erro ao sair: " + e.message);
+  }
+}
+
+document.getElementById("form-login").addEventListener("submit", entrarOuCadastrar);
+document.getElementById("form-login").addEventListener("input", atualizarBotaoLogin);
+document.getElementById("link-alternar").addEventListener("click", (e) => {
+  e.preventDefault();
+  definirModo(modoAtual === "cadastro" ? "login" : "cadastro");
+});
+document.getElementById("btn-ver-senha").addEventListener("click", () => {
+  const senha = document.getElementById("senha");
+  const mostrar = senha.type === "password";
+  senha.type = mostrar ? "text" : "password";
+  document.getElementById("btn-ver-senha").textContent = mostrar ? "Ocultar" : "Mostrar";
+});
+
+// ── Observa o estado de autenticação ──
+onAuthStateChanged(auth, (user) => {
+  document.body.classList.remove("iniciando");
+  if (user) {
+    meuUid = user.uid;
+    document.body.classList.add("logado");
+    iniciarDados();
+    render();
+  } else {
+    pararDados();
+    meuUid = null;
+    jaPediuPerfil = false;
+    usernameRecusado = "";
+    document.body.classList.remove("logado");
+    // a senha digitada não fica no formulário depois de sair
+    document.getElementById("senha").value = "";
+    atualizarBotaoLogin();
+    history.replaceState(null, "", location.pathname + location.search);
+    fecharTodosOsModais();
+  }
+});
+
+// ══════════════════ DADOS EM TEMPO REAL ══════════════════
+function iniciarDados() {
+  if (cancelarListeners.length) return;
+
+  cancelarListeners.push(onSnapshot(collection(db, COL_USUARIOS), (snap) => {
+    perfis = new Map(snap.docs.map(d => [d.id, d.data({ serverTimestamps: "estimate" })]));
+    carregou.perfis = true;
+    atualizarMenu();
+    verificarPerfilCompleto();
+    render();
+  }, erroDeLeitura));
+
+  cancelarListeners.push(onSnapshot(query(collection(db, COL_POSTS), orderBy("data", "desc")), (snap) => {
+    posts = snap.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: "estimate" }) }));
+    // esquece as imagens de posts que não existem mais
+    const ids = new Set(posts.map(p => p.id));
+    for (const chave of imagens.keys()) {
+      if (!ids.has(chave.split(":")[1])) imagens.delete(chave);
+    }
+    carregou.posts = true;
+    render();
+  }, erroDeLeitura));
+
+  cancelarListeners.push(onSnapshot(query(collection(db, COL_COMENTARIOS), orderBy("data", "asc")), (snap) => {
+    comentariosPorPost = new Map();
+    for (const d of snap.docs) {
+      const c = { id: d.id, ...d.data({ serverTimestamps: "estimate" }) };
+      if (!comentariosPorPost.has(c.postId)) comentariosPorPost.set(c.postId, []);
+      comentariosPorPost.get(c.postId).push(c);
+    }
+    carregou.comentarios = true;
+    render();
+  }, erroDeLeitura));
+}
+
+function pararDados() {
+  for (const cancelar of cancelarListeners) cancelar();
+  cancelarListeners = [];
+  perfis = new Map();
+  posts = [];
+  comentariosPorPost = new Map();
+  carregou = { perfis: false, posts: false, comentarios: false };
+  erroAoCarregar = false;
+  rascunhos.clear();
+  imagens.clear();
+  animacoes.clear();
+  document.getElementById("conteudo").replaceChildren();
+}
+
+function erroDeLeitura(erro) {
+  // Ex.: regras do Firestore negando acesso. No próximo login os listeners são criados de novo.
+  console.error("Erro ao carregar os dados:", erro);
+  pararDados();
+  erroAoCarregar = true;
+  render();
+}
+
+// ══════════════════ ROTAS ══════════════════
+// #/ (feed), #/buscar, #/p/<id do post> e #/u/<uid>
+function rotaAtual() {
+  const [, tela, id] = location.hash.split("/");
+  if (tela === "u" && id) return { tela: "perfil", id: decodeURIComponent(id) };
+  if (tela === "p" && id) return { tela: "post", id: decodeURIComponent(id) };
+  if (tela === "buscar") return { tela: "buscar" };
+  return { tela: "feed" };
+}
+
+window.addEventListener("hashchange", () => {
+  render();
+  window.scrollTo(0, 0);
+});
+
+// O redesenho troca os elementos: guarda o campo em foco (e o cursor) para devolver depois
+function guardarFoco() {
+  const ativo = document.activeElement;
+  if (!ativo?.dataset?.foco) return null;
+  return { chave: ativo.dataset.foco, inicio: ativo.selectionStart, fim: ativo.selectionEnd };
+}
+
+function devolverFoco(foco) {
+  if (!foco) return;
+  const campo = document.querySelector(`[data-foco="${CSS.escape(foco.chave)}"]`);
+  if (!campo) return;
+  campo.focus({ preventScroll: true });
+  try { campo.setSelectionRange(foco.inicio, foco.fim); } catch { /* campo sem seleção */ }
+}
+
+function render() {
+  if (!meuUid) return;
+  atualizarMenu();
+  const conteudo = document.getElementById("conteudo");
+  const rota = rotaAtual();
+  conteudo.dataset.tela = rota.tela;
+
+  if (erroAoCarregar) {
+    conteudo.replaceChildren(aviso("fa-solid fa-triangle-exclamation", "Não foi possível carregar",
+      "Confira sua internet e as regras do Firestore, depois saia e entre de novo."));
+    return;
+  }
+  if (!carregou.perfis || !carregou.posts || !carregou.comentarios) {
+    const carregando = el("div", "carregando");
+    carregando.append(icone("fa-solid fa-spinner fa-spin"));
+    conteudo.replaceChildren(carregando);
+    return;
+  }
+
+  const foco = guardarFoco();
+  if (rota.tela === "perfil") renderPerfil(conteudo, rota.id);
+  else if (rota.tela === "post") renderPaginaPost(conteudo, rota.id);
+  else if (rota.tela === "buscar") renderBusca(conteudo);
+  else renderFeed(conteudo);
+  devolverFoco(foco);
+}
+
+function atualizarMenu() {
+  if (!meuUid) return;
+  const rota = rotaAtual();
+  const perfilAtivo = rota.tela === "perfil" && rota.id === meuUid;
+  for (const item of document.querySelectorAll(".menu-item[data-rota]")) {
+    const ativo = item.dataset.rota === rota.tela && (rota.tela !== "perfil" || perfilAtivo);
+    item.classList.toggle("ativo", ativo);
+    if (ativo) item.setAttribute("aria-current", "page");
+    else item.removeAttribute("aria-current");
+  }
+  document.getElementById("menu-perfil").href = "#/u/" + encodeURIComponent(meuUid);
+  document.getElementById("menu-avatar").replaceChildren(criarAvatar({ ...meuPerfil(), uid: meuUid }, 26));
+}
+
+// ══════════════════ FEED ══════════════════
+function renderFeed(conteudo) {
+  const seguindo = new Set(meuPerfil()?.seguindo || []);
+  const coluna = el("div", "coluna-feed");
+  coluna.append(criarBarraPerfis(seguindo));
+
+  // quem eu sigo + os meus; sem ninguém seguido (ou nada postado ainda), mostra tudo
+  const meus = posts.filter(p => p.uid === meuUid || seguindo.has(p.uid));
+  const temSeguidos = meus.some(p => p.uid !== meuUid);
+  const lista = temSeguidos ? meus : posts;
+
+  if (lista.length === 0) {
+    coluna.append(aviso("fa-solid fa-camera", "Nenhuma publicação ainda",
+      "Quando alguém compartilhar fotos, elas aparecem aqui. Que tal ser o primeiro?"));
+    const btn = botaoTexto("Compartilhar a primeira foto", "btn-azul", abrirNovaPublicacao);
+    btn.classList.add("vazio-botao");
+    coluna.append(btn);
+  } else {
+    if (!temSeguidos) {
+      coluna.append(el("p", "feed-aviso", seguindo.size
+        ? "Quem você segue ainda não publicou. Veja as publicações mais recentes:"
+        : "Siga pessoas para ver as fotos delas aqui. Por enquanto, veja as mais recentes:"));
+    }
+    for (const p of lista) coluna.append(criarCardPost(p));
+    if (temSeguidos) {
+      coluna.append(aviso("fa-regular fa-circle-check", "Você já viu tudo",
+        "Você já viu todas as publicações de quem você segue."));
+    }
+  }
+  conteudo.replaceChildren(coluna);
+}
+
+// Fileira de fotos redondas no topo (no lugar dos stories): você e quem você segue,
+// ou sugestões de perfis quando você ainda não segue ninguém
+function criarBarraPerfis(seguindo) {
+  const barra = el("section", "stories");
+  barra.setAttribute("aria-label", "Perfis");
+
+  const eu = el("button", "story");
+  eu.type = "button";
+  const meuAvatar = el("span", "story-foto story-eu");
+  meuAvatar.append(criarAvatar({ ...meuPerfil(), uid: meuUid }, 56));
+  const mais = el("span", "story-mais");
+  mais.append(icone("fa-solid fa-plus"));
+  meuAvatar.append(mais);
+  eu.append(meuAvatar, el("span", "story-nome", "Publicar"));
+  eu.addEventListener("click", abrirNovaPublicacao);
+  barra.append(eu);
+
+  let uids = [...seguindo].filter(uid => perfis.has(uid));
+  if (uids.length === 0) uids = [...perfis.keys()].filter(uid => uid !== meuUid).slice(0, 15);
+  for (const uid of uids) {
+    const autor = autorDe(uid);
+    const item = el("a", "story");
+    item.href = "#/u/" + encodeURIComponent(uid);
+    const foto = el("span", "story-foto story-anel");
+    foto.append(criarAvatar(autor, 56));
+    item.append(foto, el("span", "story-nome", autor.username));
+    barra.append(item);
+  }
+  return barra;
+}
+
+// ══════════════════ UM POST ══════════════════
+function imagemDoPost(p, onde) {
+  const chave = `${onde}:${p.id}`;
+  let img = imagens.get(chave);
+  if (!img) {
+    img = el("img");
+    img.src = p.imagem;
+    img.alt = p.legenda ? `Foto de ${autorDe(p.uid).username}: ${p.legenda.slice(0, 100)}` : `Foto de ${autorDe(p.uid).username}`;
+    img.loading = "lazy";
+    img.decoding = "async";
+    img.draggable = false;
+    imagens.set(chave, img);
+  }
+  return img;
+}
+
+function criarCardPost(p, { pagina = false } = {}) {
+  const autor = autorDe(p.uid);
+  const card = el("article", "post-card" + (pagina ? " pagina" : ""));
+
+  // ── cabeçalho: foto, @, tempo e "..." ──
+  const cab = el("header", "post-cab");
+  cab.append(
+    linkPerfil(p.uid, criarAvatar(autor, 32), "post-avatar"),
+    linkPerfil(p.uid, autor.username, "post-autor")
+  );
+  if (!pagina) cab.append(el("span", "post-ponto", "•"), criarTempo(p.data));
+  cab.append(botaoIcone("fa-solid fa-ellipsis", "Mais opções", () => abrirOpcoesPost(p), "btn-acao post-mais"));
+
+  // ── foto: toque duplo curte ──
+  const foto = el("div", "post-foto");
+  foto.append(imagemDoPost(p, "feed"));
+  const pop = el("div", "coracao-pop");
+  pop.append(icone("fa-solid fa-heart"));
+  aplicarAnimacao(pop, "pop:" + p.id, 800, "animar");
+  foto.append(pop);
+  foto.addEventListener("dblclick", () => curtirComDuploToque(p));
+
+  // ── ações, curtidas, legenda e comentários ──
+  const lado = el("div", "post-lado");
+  const curtidas = p.curtidoPor || [];
+  const curti = curtidas.includes(meuUid);
+  const comentarios = comentariosPorPost.get(p.id) || [];
+
+  const acoes = el("div", "post-acoes");
+  const btnCurtir = botaoIcone(curti ? "fa-solid fa-heart" : "fa-regular fa-heart", curti ? "Descurtir" : "Curtir",
+    () => alternarCurtida(p), "btn-acao btn-curtir" + (curti ? " ativo" : ""));
+  btnCurtir.setAttribute("aria-pressed", String(curti));
+  aplicarAnimacao(btnCurtir, "curtir:" + p.id, 450, "pulo");
+  const btnComentar = botaoIcone("fa-regular fa-comment", "Comentar", () => {
+    card.querySelector(".form-comentario input")?.focus();
+  });
+  const btnLink = botaoIcone("fa-regular fa-paper-plane", "Copiar link", () => copiarLink(p));
+  acoes.append(btnCurtir, btnComentar, btnLink);
+
+  lado.append(acoes);
+  if (curtidas.length) lado.append(el("p", "post-curtidas", plural(curtidas.length, "curtida", "curtidas")));
+
+  if (pagina) {
+    // na página do post, a legenda vira o primeiro "comentário" e todos aparecem
+    const lista = el("ul", "comentarios");
+    if (p.legenda) lista.append(criarComentario({ uid: p.uid, texto: p.legenda, data: p.data }, p, { legenda: true }));
+    for (const c of comentarios) lista.append(criarComentario(c, p));
+    if (!p.legenda && comentarios.length === 0) {
+      lista.append(el("li", "comentarios-vazio", "Ainda não há comentários. Comece a conversa."));
+    }
+    lado.append(lista, criarTempo(p.data, "tempo post-data"));
+  } else {
+    if (p.legenda) lado.append(criarLegenda(p, autor));
+    if (comentarios.length > 2) {
+      const verTodos = el("a", "post-ver-comentarios", `Ver todos os ${numero(comentarios.length)} comentários`);
+      verTodos.href = "#/p/" + encodeURIComponent(p.id);
+      lado.append(verTodos);
+    }
+    for (const c of comentarios.slice(-2)) {
+      const linha = el("p", "post-comentario");
+      linha.append(linkPerfil(c.uid, autorDe(c.uid).username, "nome-forte"), " ", c.texto);
+      lado.append(linha);
+    }
+  }
+
+  lado.append(criarFormComentario(p));
+
+  if (pagina) {
+    // no computador, o cabeçalho fica ao lado da foto (como no Instagram)
+    card.append(foto, cab, lado);
+  } else {
+    card.append(cab, foto, lado);
+  }
+  return card;
+}
+
+// Legenda longa: mostra o começo e o botão "mais"
+function criarLegenda(p, autor) {
+  const legenda = el("p", "post-legenda");
+  const chave = "legenda-aberta:" + p.id;
+  const longa = p.legenda.length > 125 || p.legenda.split("\n").length > 2;
+  const aberta = rascunhos.get(chave) === "1";
+  legenda.append(linkPerfil(p.uid, autor.username, "nome-forte"), " ");
+  if (longa && !aberta) {
+    legenda.append(p.legenda.split("\n").slice(0, 2).join("\n").slice(0, 125).trimEnd() + "… ");
+    legenda.append(botaoTexto("mais", "btn-mais", () => {
+      rascunhos.set(chave, "1");
+      render();
+    }));
+  } else {
+    legenda.append(p.legenda);
+  }
+  return legenda;
+}
+
+function criarComentario(c, post, { legenda = false } = {}) {
+  const autor = autorDe(c.uid);
+  const li = el("li", "comentario" + (legenda ? " comentario-legenda" : ""));
+  const texto = el("div", "comentario-texto");
+  const linha = el("p");
+  linha.append(linkPerfil(c.uid, autor.username, "nome-forte"), " ", c.texto);
+  const rodape = el("p", "comentario-rodape");
+  rodape.append(criarTempo(c.data));
+  texto.append(linha, rodape);
+  li.append(linkPerfil(c.uid, criarAvatar(autor, 32), "comentario-avatar"), texto);
+
+  // quem comentou e o dono do post podem apagar o comentário
+  if (!legenda && (c.uid === meuUid || post.uid === meuUid)) {
+    li.append(botaoIcone("fa-regular fa-trash-can", "Apagar comentário", () => confirmarApagarComentario(c), "btn-acao comentario-apagar"));
+  }
+  return li;
+}
+
+function criarFormComentario(p) {
+  const chave = "comentario:" + p.id;
+  const form = el("form", "form-comentario");
+  const input = el("input");
+  input.type = "text";
+  input.placeholder = "Adicione um comentário...";
+  input.maxLength = LIMITE_COMENTARIO;
+  input.autocomplete = "off";
+  input.dataset.foco = chave;
+  input.value = rascunhos.get(chave) || "";
+  input.setAttribute("aria-label", "Adicione um comentário");
+  const enviar = el("button", null, "Publicar");
+  enviar.type = "submit";
+  enviar.disabled = !input.value.trim();
+  input.addEventListener("input", () => {
+    rascunhos.set(chave, input.value);
+    enviar.disabled = !input.value.trim();
+  });
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    comentar(p, input);
+  });
+  form.append(input, enviar);
+  return form;
+}
+
+// ══════════════════ PÁGINA DE UM POST ══════════════════
+function renderPaginaPost(conteudo, id) {
+  const p = posts.find(x => x.id === id);
+  const voltar = criarBarraVoltar("Publicação");
+  if (!p) {
+    conteudo.replaceChildren(voltar, aviso("fa-regular fa-face-frown", "Esta publicação não está disponível",
+      "O link pode estar quebrado ou a publicação foi apagada."));
+    return;
+  }
+  const coluna = el("div", "coluna-post");
+  coluna.append(criarCardPost(p, { pagina: true }));
+
+  // mais publicações da mesma pessoa
+  const outras = posts.filter(x => x.uid === p.uid && x.id !== p.id).slice(0, 6);
+  if (outras.length) {
+    const titulo = el("p", "mais-de");
+    titulo.append("Mais publicações de ", linkPerfil(p.uid, autorDe(p.uid).username, "nome-forte"));
+    coluna.append(titulo, criarGrade(outras));
+  }
+  conteudo.replaceChildren(voltar, coluna);
+}
+
+function criarBarraVoltar(titulo) {
+  const barra = el("div", "barra-voltar");
+  barra.append(botaoIcone("fa-solid fa-chevron-left", "Voltar", () => {
+    if (history.length > 1) history.back();
+    else location.hash = "#/";
+  }, "btn-acao"), el("h2", null, titulo));
+  return barra;
+}
+
+// ══════════════════ GRADE DE FOTOS ══════════════════
+function criarGrade(lista) {
+  const grade = el("div", "grade");
+  for (const p of lista) {
+    const item = el("a", "grade-item");
+    item.href = "#/p/" + encodeURIComponent(p.id);
+    item.setAttribute("aria-label", `Publicação de ${autorDe(p.uid).username}`);
+    item.append(imagemDoPost(p, "grade"));
+    const info = el("span", "grade-info");
+    const curtidas = el("span");
+    curtidas.append(icone("fa-solid fa-heart"), " " + numero((p.curtidoPor || []).length));
+    const comentarios = el("span");
+    comentarios.append(icone("fa-solid fa-comment"), " " + numero((comentariosPorPost.get(p.id) || []).length));
+    info.append(curtidas, comentarios);
+    item.append(info);
+    grade.append(item);
+  }
+  return grade;
+}
+
+// ══════════════════ PESQUISA ══════════════════
+function renderBusca(conteudo) {
+  const termo = rascunhos.get("busca") || "";
+  const coluna = el("div", "coluna-busca");
+
+  const caixa = el("div", "busca-caixa");
+  caixa.append(icone("fa-solid fa-magnifying-glass"));
+  const input = el("input");
+  input.type = "search";
+  input.placeholder = "Pesquisar";
+  input.value = termo;
+  input.dataset.foco = "busca";
+  input.autocomplete = "off";
+  input.setAttribute("aria-label", "Pesquisar perfis");
+  input.addEventListener("input", () => {
+    rascunhos.set("busca", input.value);
+    render();
+  });
+  caixa.append(input);
+  if (termo) {
+    caixa.append(botaoIcone("fa-solid fa-circle-xmark", "Limpar pesquisa", () => {
+      rascunhos.set("busca", "");
+      render();
+      document.querySelector('[data-foco="busca"]')?.focus();
+    }, "btn-acao busca-limpar"));
+  }
+  coluna.append(caixa);
+
+  const t = normalizar(termo.trim().replace(/^@/, ""));
+  if (t) {
+    const achados = [...perfis.entries()]
+      .filter(([, perfil]) => normalizar(perfil.username).includes(t) || normalizar(perfil.nome).includes(t))
+      // quem começa com o termo aparece primeiro
+      .sort(([, a], [, b]) => Number(!normalizar(a.username).startsWith(t)) - Number(!normalizar(b.username).startsWith(t))
+        || a.username.localeCompare(b.username))
+      .slice(0, 50);
+    if (achados.length === 0) {
+      coluna.append(el("p", "busca-nada", "Nenhum resultado encontrado."));
+    } else {
+      const lista = el("ul", "lista-perfis");
+      for (const [uid] of achados) lista.append(criarLinhaPerfil(uid));
+      coluna.append(lista);
+    }
+  } else {
+    coluna.append(el("h2", "titulo-secao", "Explorar"));
+    coluna.append(posts.length ? criarGrade(posts) : el("p", "busca-nada", "Nenhuma publicação ainda."));
+  }
+  conteudo.replaceChildren(coluna);
+}
+
+function criarLinhaPerfil(uid) {
+  const autor = autorDe(uid);
+  const perfil = perfis.get(uid);
+  const li = el("li");
+  const link = el("a", "linha-perfil");
+  link.href = "#/u/" + encodeURIComponent(uid);
+  const textos = el("span", "linha-perfil-textos");
+  textos.append(el("b", null, autor.username));
+  const seguidores = contarSeguidores(uid);
+  const detalhe = [perfil.nome, plural(seguidores, "seguidor", "seguidores")].filter(Boolean).join(" • ");
+  textos.append(el("span", null, uid === meuUid ? "Você" : detalhe));
+  link.append(criarAvatar(autor, 44), textos);
+  li.append(link);
+  return li;
+}
+
+function contarSeguidores(uid) {
+  let total = 0;
+  for (const outro of perfis.values()) {
+    if ((outro.seguindo || []).includes(uid)) total++;
+  }
+  return total;
+}
+
+// ══════════════════ PERFIL ══════════════════
+function renderPerfil(conteudo, uid) {
+  const perfil = perfis.get(uid);
+  if (!perfil) {
+    conteudo.replaceChildren(criarBarraVoltar("Perfil"), aviso("fa-regular fa-face-frown", "Esta página não está disponível",
+      "O link pode estar quebrado ou o perfil foi removido."));
+    return;
+  }
+  const eu = uid === meuUid;
+  const doPerfil = posts.filter(p => p.uid === uid);
+  const seguindo = (perfil.seguindo || []).filter(x => perfis.has(x)).length;
+
+  const coluna = el("div", "coluna-perfil");
+  const cab = el("header", "perfil-cab");
+
+  const avatar = el("div", "perfil-avatar");
+  avatar.append(criarAvatar({ ...perfil, uid }, 150));
+
+  const nomeLinha = el("div", "perfil-linha-nome");
+  nomeLinha.append(el("h2", "perfil-username", perfil.username));
+
+  const botoes = el("div", "perfil-botoes");
+  if (eu) {
+    botoes.append(botaoTexto("Editar perfil", "btn-cinza", () => abrirEditarPerfil()));
+    botoes.append(botaoTexto("Sair", "btn-cinza perfil-sair", sair));
+  } else {
+    const sigo = (meuPerfil()?.seguindo || []).includes(uid);
+    const seguir = botaoTexto(sigo ? "Seguindo" : "Seguir", sigo ? "btn-cinza" : "btn-azul", () => alternarSeguir(uid));
+    seguir.setAttribute("aria-pressed", String(sigo));
+    if (sigo) seguir.append(" ", icone("fa-solid fa-chevron-down"));
+    botoes.append(seguir);
+  }
+
+  const numeros = el("ul", "perfil-numeros");
+  for (const [n, um, varios] of [
+    [doPerfil.length, "publicação", "publicações"],
+    [contarSeguidores(uid), "seguidor", "seguidores"],
+    [seguindo, "seguindo", "seguindo"]
+  ]) {
+    const li = el("li");
+    li.append(el("b", null, numero(n)), el("span", null, " " + (n === 1 ? um : varios)));
+    numeros.append(li);
+  }
+
+  const bio = el("div", "perfil-bio");
+  if (perfil.nome) bio.append(el("p", "perfil-nome", perfil.nome));
+  if (perfil.bio) bio.append(el("p", "perfil-texto", perfil.bio));
+
+  cab.append(avatar, nomeLinha, numeros, bio, botoes);
+
+  const abas = el("div", "perfil-abas");
+  const aba = el("span", "perfil-aba ativa");
+  aba.append(icone("fa-solid fa-table-cells"), el("span", null, " Publicações"));
+  abas.append(aba);
+
+  coluna.append(cab, abas);
+  if (doPerfil.length) {
+    coluna.append(criarGrade(doPerfil));
+  } else if (eu) {
+    coluna.append(aviso("fa-solid fa-camera", "Compartilhe fotos", "Quando você compartilhar fotos, elas aparecerão no seu perfil."));
+    const btn = botaoTexto("Compartilhar sua primeira foto", "link-azul vazio-botao", abrirNovaPublicacao);
+    coluna.append(btn);
+  } else {
+    coluna.append(aviso("fa-solid fa-camera", "Ainda não há publicações"));
+  }
+  conteudo.replaceChildren(coluna);
+}
+
+// ══════════════════ AÇÕES ══════════════════
+async function alternarCurtida(p, forcarCurtir = false) {
+  if (faltaPerfil()) return;
+  const curti = (p.curtidoPor || []).includes(meuUid);
+  if (curti && forcarCurtir) return;
+  if (!curti) marcarAnimacao("curtir:" + p.id);
+  try {
+    await updateDoc(doc(db, COL_POSTS, p.id), {
+      curtidoPor: curti ? arrayRemove(meuUid) : arrayUnion(meuUid)
+    });
+  } catch (e) {
+    console.error("Erro ao curtir:", e);
+    mostrarToast("Não foi possível " + (curti ? "descurtir." : "curtir."));
+  }
+}
+
+function curtirComDuploToque(p) {
+  marcarAnimacao("pop:" + p.id);
+  // anima já, sem esperar o redesenho
+  const pop = [...document.querySelectorAll(".post-card")]
+    .find(card => card.contains(imagens.get("feed:" + p.id)))?.querySelector(".coracao-pop");
+  if (pop) {
+    pop.classList.remove("animar");
+    void pop.offsetWidth;
+    pop.style.animationDelay = "0ms";
+    pop.classList.add("animar");
+  }
+  alternarCurtida(p, true);
+}
+
+async function comentar(p, input) {
+  if (faltaPerfil()) return;
+  const texto = input.value.trim().slice(0, LIMITE_COMENTARIO);
+  if (!texto) return;
+  const chave = "comentario:" + p.id;
+  rascunhos.set(chave, "");
+  input.value = "";
+  try {
+    await addDoc(collection(db, COL_COMENTARIOS), {
+      postId: p.id,
+      postUid: p.uid,
+      uid: meuUid,
+      texto,
+      data: serverTimestamp()
+    });
+  } catch (e) {
+    console.error("Erro ao comentar:", e);
+    rascunhos.set(chave, texto);
+    render();
+    mostrarToast("Não foi possível publicar o comentário.");
+  }
+}
+
+async function alternarSeguir(uid) {
+  if (faltaPerfil()) return;
+  const sigo = (meuPerfil()?.seguindo || []).includes(uid);
+  try {
+    await updateDoc(doc(db, COL_USUARIOS, meuUid), {
+      seguindo: sigo ? arrayRemove(uid) : arrayUnion(uid)
+    });
+  } catch (e) {
+    console.error("Erro ao seguir:", e);
+    mostrarToast("Não foi possível " + (sigo ? "deixar de seguir." : "seguir."));
+  }
+}
+
+async function copiarLink(p) {
+  const url = location.origin + location.pathname + "#/p/" + encodeURIComponent(p.id);
+  try {
+    await navigator.clipboard.writeText(url);
+    mostrarToast("Link copiado");
+  } catch {
+    prompt("Copie o link:", url);
+  }
+}
+
+function abrirOpcoesPost(p) {
+  const itens = [];
+  if (p.uid === meuUid) {
+    itens.push({ rotulo: "Apagar", perigo: true, acao: () => confirmarApagarPost(p) });
+  }
+  if (rotaAtual().tela !== "post") {
+    itens.push({ rotulo: "Ir para a publicação", acao: () => { location.hash = "#/p/" + encodeURIComponent(p.id); } });
+  }
+  itens.push({ rotulo: "Copiar link", acao: () => copiarLink(p) });
+  if (p.uid !== meuUid && perfis.has(p.uid)) {
+    itens.push({ rotulo: "Sobre esta conta", acao: () => { location.hash = "#/u/" + encodeURIComponent(p.uid); } });
+  }
+  abrirOpcoes({ itens });
+}
+
+function confirmarApagarPost(p) {
+  abrirOpcoes({
+    titulo: "Apagar publicação?",
+    texto: "Tem certeza de que deseja apagar esta publicação? Os comentários dela também serão apagados.",
+    itens: [{ rotulo: "Apagar", perigo: true, acao: () => apagarPost(p) }]
+  });
+}
+
+async function apagarPost(p) {
+  try {
+    // apaga os comentários junto (um lote aceita até 500 operações)
+    const ids = (comentariosPorPost.get(p.id) || []).map(c => c.id);
+    while (ids.length > 450) {
+      const lote = writeBatch(db);
+      for (const id of ids.splice(0, 450)) lote.delete(doc(db, COL_COMENTARIOS, id));
+      await lote.commit();
+    }
+    const lote = writeBatch(db);
+    for (const id of ids) lote.delete(doc(db, COL_COMENTARIOS, id));
+    lote.delete(doc(db, COL_POSTS, p.id));
+    await lote.commit();
+    if (rotaAtual().tela === "post") location.hash = "#/u/" + encodeURIComponent(meuUid);
+    mostrarToast("Publicação apagada");
+  } catch (e) {
+    console.error("Erro ao apagar:", e);
+    mostrarToast("Não foi possível apagar a publicação.");
+  }
+}
+
+function confirmarApagarComentario(c) {
+  abrirOpcoes({
+    titulo: "Apagar comentário?",
+    itens: [{
+      rotulo: "Apagar", perigo: true, acao: async () => {
+        try {
+          const lote = writeBatch(db);
+          lote.delete(doc(db, COL_COMENTARIOS, c.id));
+          await lote.commit();
+        } catch (e) {
+          console.error("Erro ao apagar o comentário:", e);
+          mostrarToast("Não foi possível apagar o comentário.");
+        }
+      }
+    }]
+  });
+}
+
+// ══════════════════ MODAIS ══════════════════
+function mostrarModal(modal) {
+  clearTimeout(modal.timerFechar);
+  modal.classList.remove("fechando");
+  modal.classList.add("aberto");
+  document.body.classList.add("modal-aberto");
+}
+
+// toca a animação de saída e só depois esconde
+function esconderModal(modal) {
+  if (!modal.classList.contains("aberto") || modal.classList.contains("fechando")) return;
+  modal.classList.add("fechando");
+  modal.timerFechar = setTimeout(() => {
+    modal.classList.remove("aberto", "fechando");
+    if (!document.querySelector(".modal-overlay.aberto")) document.body.classList.remove("modal-aberto");
+  }, 160);
+}
+
+function fecharTodosOsModais() {
+  fecharNovaPublicacao(true);
+  fecharModalPerfil();
+  esconderModal(document.getElementById("modal-opcoes"));
+}
+
+// clicar no fundo escuro fecha
+for (const [id, fechar] of [
+  ["modal-publicar", () => fecharNovaPublicacao()],
+  ["modal-perfil", () => fecharModalPerfil()],
+  ["modal-opcoes", () => esconderModal(document.getElementById("modal-opcoes"))]
+]) {
+  document.getElementById(id).addEventListener("click", (e) => {
+    if (e.target === e.currentTarget) fechar();
+  });
+}
+
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  const opcoes = document.getElementById("modal-opcoes");
+  if (opcoes.classList.contains("aberto")) esconderModal(opcoes);
+  else if (document.getElementById("modal-publicar").classList.contains("aberto")) fecharNovaPublicacao();
+  else fecharModalPerfil();
+});
+
+// Lista de opções no meio da tela (como a do Instagram), com "Cancelar" no fim
+function abrirOpcoes({ titulo, texto, itens }) {
+  const caixa = document.getElementById("opcoes-caixa");
+  const modal = document.getElementById("modal-opcoes");
+  caixa.replaceChildren();
+  if (titulo) {
+    const topo = el("div", "opcoes-topo");
+    topo.append(el("h2", null, titulo));
+    if (texto) topo.append(el("p", null, texto));
+    caixa.append(topo);
+  }
+  for (const item of [...itens, { rotulo: "Cancelar" }]) {
+    const b = botaoTexto(item.rotulo, "opcao" + (item.perigo ? " perigo" : ""), () => {
+      esconderModal(modal);
+      item.acao?.();
+    });
+    caixa.append(b);
+  }
+  mostrarModal(modal);
+  caixa.querySelector("button")?.focus();
+}
+
+// Botões com data-acao (menu e topo)
+document.addEventListener("click", (e) => {
+  const alvo = e.target.closest("[data-acao]");
+  if (!alvo) return;
+  if (alvo.dataset.acao === "nova-publicacao") abrirNovaPublicacao();
+  else if (alvo.dataset.acao === "sair") sair();
+});
+
+// ══════════════════ NOVA PUBLICAÇÃO ══════════════════
+let fotoNova = null; // data URL JPEG da foto escolhida
+let publicando = false;
+
+function abrirNovaPublicacao() {
+  if (faltaPerfil()) return;
+  mostrarPassoPublicar();
+  mostrarModal(document.getElementById("modal-publicar"));
+}
+
+function mostrarPassoPublicar() {
+  const temFoto = !!fotoNova;
+  document.getElementById("publicar-escolher").hidden = temFoto;
+  document.getElementById("publicar-legenda").hidden = !temFoto;
+  document.getElementById("btn-compartilhar").hidden = !temFoto;
+  document.getElementById("modal-publicar").querySelector(".modal-box").classList.toggle("com-foto", temFoto);
+  const quem = document.getElementById("publicar-quem");
+  quem.replaceChildren(criarAvatar({ ...meuPerfil(), uid: meuUid }, 28), el("b", null, meuPerfil()?.username || ""));
+  atualizarContadorLegenda();
+  if (temFoto) document.getElementById("legenda").focus();
+}
+
+// fechar no X: com foto escolhida, pergunta antes de descartar
+function fecharNovaPublicacao(semPerguntar = false) {
+  const modal = document.getElementById("modal-publicar");
+  if (!modal.classList.contains("aberto")) return;
+  if (fotoNova && !semPerguntar && !publicando) {
+    abrirOpcoes({
+      titulo: "Descartar publicação?",
+      texto: "Se você sair, as edições não serão salvas.",
+      itens: [{ rotulo: "Descartar", perigo: true, acao: () => fecharNovaPublicacao(true) }]
+    });
+    return;
+  }
+  esconderModal(modal);
+  setTimeout(limparNovaPublicacao, 170);
+}
+
+function limparNovaPublicacao() {
+  fotoNova = null;
+  document.getElementById("legenda").value = "";
+  document.getElementById("previa-img").removeAttribute("src");
+  mostrarPassoPublicar();
+}
+
+function atualizarContadorLegenda() {
+  const n = document.getElementById("legenda").value.length;
+  document.getElementById("contador-legenda").textContent = `${numero(n)}/${numero(LIMITE_LEGENDA)}`;
+}
+
+async function usarFotoNova(arquivo) {
+  if (!arquivo) return;
+  if (!pareceImagem(arquivo)) {
+    mostrarToast("Escolha um arquivo de imagem.");
+    return;
+  }
+  const escolher = document.getElementById("publicar-escolher");
+  escolher.classList.add("processando");
+  try {
+    fotoNova = await reduzirImagem(arquivo);
+    document.getElementById("previa-img").src = fotoNova;
+    mostrarPassoPublicar();
+  } catch (erro) {
+    console.error("Erro ao abrir a imagem:", erro);
+    alert(mensagemErroImagem(arquivo));
+  } finally {
+    escolher.classList.remove("processando");
+  }
+}
+
+async function compartilhar() {
+  if (!fotoNova || publicando) return;
+  const legenda = document.getElementById("legenda").value.trim().slice(0, LIMITE_LEGENDA);
+  const botao = document.getElementById("btn-compartilhar");
+  publicando = true;
+  botao.disabled = true;
+  botao.textContent = "Compartilhando…";
+  try {
+    await addDoc(collection(db, COL_POSTS), {
+      uid: meuUid,
+      legenda,
+      imagem: fotoNova,
+      data: serverTimestamp(),
+      curtidoPor: []
+    });
+    fecharNovaPublicacao(true);
+    mostrarToast("Sua publicação foi compartilhada");
+    if (rotaAtual().tela !== "feed") location.hash = "#/";
+    window.scrollTo(0, 0);
+  } catch (e) {
+    console.error("Erro ao publicar:", e);
+    alert("Não foi possível compartilhar: " + e.message);
+  } finally {
+    publicando = false;
+    botao.disabled = false;
+    botao.textContent = "Compartilhar";
+  }
+}
+
+document.getElementById("btn-fechar-publicar").addEventListener("click", () => fecharNovaPublicacao());
+document.getElementById("btn-compartilhar").addEventListener("click", compartilhar);
+document.getElementById("legenda").addEventListener("input", atualizarContadorLegenda);
+document.getElementById("legenda").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+    e.preventDefault();
+    compartilhar();
+  }
+});
+document.getElementById("btn-trocar-foto").addEventListener("click", () => document.getElementById("input-imagem").click());
+document.getElementById("input-imagem").addEventListener("change", (e) => {
+  const arquivo = e.target.files[0];
+  e.target.value = "";
+  usarFotoNova(arquivo);
+});
+
+// arrastar a foto para a área de escolha (no computador)
+const areaEscolher = document.getElementById("publicar-escolher");
+areaEscolher.addEventListener("dragover", (e) => {
+  e.preventDefault();
+  areaEscolher.classList.add("arrastando");
+});
+areaEscolher.addEventListener("dragleave", () => areaEscolher.classList.remove("arrastando"));
+areaEscolher.addEventListener("drop", (e) => {
+  e.preventDefault();
+  areaEscolher.classList.remove("arrastando");
+  usarFotoNova(e.dataTransfer.files[0]);
+});
+
+// ══════════════════ LER IMAGENS ESCOLHIDAS ══════════════════
+// Algumas galerias de celular entregam o arquivo sem tipo; só recusa quando o tipo existe e não é de imagem
+function pareceImagem(arquivo) {
+  return !arquivo.type || arquivo.type.startsWith("image/");
+}
+
+function ehHeic(arquivo) {
+  return /hei[cf]/i.test(arquivo.type) || /\.hei[cf]$/i.test(arquivo.name);
+}
+
+// Tenta createImageBitmap e, se falhar (fotos muito grandes, navegadores antigos),
+// usa um <img>. Devolve { fonte, largura, altura, fechar }.
+async function abrirImagem(arquivo) {
+  try {
+    const bitmap = await createImageBitmap(arquivo);
+    return { fonte: bitmap, largura: bitmap.width, altura: bitmap.height, fechar: () => bitmap.close?.() };
+  } catch (erroBitmap) {
+    console.warn("createImageBitmap falhou, tentando <img>:", erroBitmap);
+  }
+  const url = URL.createObjectURL(arquivo);
+  const img = new Image();
+  try {
+    img.src = url;
+    await img.decode();
+  } catch (erro) {
+    URL.revokeObjectURL(url);
+    throw erro;
+  }
+  return { fonte: img, largura: img.naturalWidth, altura: img.naturalHeight, fechar: () => URL.revokeObjectURL(url) };
+}
+
+function mensagemErroImagem(arquivo) {
+  return ehHeic(arquivo)
+    ? "Este navegador não abre fotos HEIC. No iPhone, use Ajustes › Câmera › Formatos › Mais compatível, ou envie um print da foto."
+    : "Não foi possível usar essa imagem. Tente uma foto JPG ou PNG.";
+}
+
+// Sem o Firebase Storage (exige o plano pago Blaze), a foto vai dentro do próprio
+// post: no máximo 1080px de largura, em JPEG de até uns 400 mil caracteres.
+// Como no Instagram, fotos muito altas são cortadas em 4:5 e muito largas em 1,91:1.
+const LADO_MAXIMO_IMAGEM = 1080;
+const TAMANHO_MAXIMO_IMAGEM = 400000; // as regras aceitam até 500 mil
+
+async function reduzirImagem(arquivo) {
+  const imagem = await abrirImagem(arquivo);
+  try {
+    let { largura: w, altura: h } = imagem;
+    let sx = 0, sy = 0;
+    const proporcao = w / h;
+    if (proporcao < 4 / 5) {
+      const novaAltura = w * 5 / 4;
+      sy = (h - novaAltura) / 2;
+      h = novaAltura;
+    } else if (proporcao > 1.91) {
+      const novaLargura = h * 1.91;
+      sx = (w - novaLargura) / 2;
+      w = novaLargura;
+    }
+    let escala = Math.min(1, LADO_MAXIMO_IMAGEM / w);
+    // tenta qualidades menores e, se não bastar, diminui o tamanho
+    for (let tentativa = 0; tentativa < 4; tentativa++) {
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(w * escala));
+      canvas.height = Math.max(1, Math.round(h * escala));
+      const contexto = canvas.getContext("2d");
+      contexto.fillStyle = "#ffffff"; // fundo para imagens com transparência
+      contexto.fillRect(0, 0, canvas.width, canvas.height);
+      contexto.drawImage(imagem.fonte, sx, sy, w, h, 0, 0, canvas.width, canvas.height);
+      for (const qualidade of [0.85, 0.72, 0.6]) {
+        const url = canvas.toDataURL("image/jpeg", qualidade);
+        if (url.length <= TAMANHO_MAXIMO_IMAGEM) return url;
+      }
+      escala *= 0.75;
+    }
+  } finally {
+    imagem.fechar();
+  }
+  throw new Error("Imagem grande demais mesmo depois de reduzida");
+}
+
+// Recorta a foto de perfil no centro, reduz para 320×320 e converte para JPEG
+async function reduzirFoto(arquivo) {
+  const imagem = await abrirImagem(arquivo);
+  const lado = Math.min(imagem.largura, imagem.altura);
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 320;
+  const contexto = canvas.getContext("2d");
+  contexto.fillStyle = "#ffffff";
+  contexto.fillRect(0, 0, 320, 320);
+  contexto.drawImage(imagem.fonte, (imagem.largura - lado) / 2, (imagem.altura - lado) / 2, lado, lado, 0, 0, 320, 320);
+  imagem.fechar();
+  for (const qualidade of [0.85, 0.7, 0.5]) {
+    const url = canvas.toDataURL("image/jpeg", qualidade);
+    if (url.length <= 150000) return url;
+  }
+  throw new Error("Foto grande demais mesmo depois de reduzida");
+}
+
+// ══════════════════ EDITAR PERFIL ══════════════════
+let fotoEditada; // undefined = não mexeu; null = remover; string = foto nova
+let fotoNaPrevia = null;
+
+// Contas sem perfil (ex.: o @ escolhido no cadastro já estava em uso):
+// pede para completar uma vez ao entrar e de novo quando a pessoa tenta interagir
+function verificarPerfilCompleto() {
+  if (!meuUid || !carregou.perfis || cadastroEmAndamento) return;
+  const modal = document.getElementById("modal-perfil");
+  if (!meuPerfil()) {
+    if (!jaPediuPerfil && !modal.classList.contains("aberto")) {
+      jaPediuPerfil = true;
+      abrirEditarPerfil(true);
+    }
+  } else if (modal.dataset.completar) {
+    fecharModalPerfil();
+  }
+}
+
+function faltaPerfil() {
+  if (!carregou.perfis || meuPerfil()) return false;
+  abrirEditarPerfil(true);
+  return true;
+}
+
+function abrirEditarPerfil(completar = false) {
+  const perfil = meuPerfil() || {};
+  document.getElementById("edit-nome").value = perfil.nome || "";
+  document.getElementById("edit-username").value = perfil.username || usernameRecusado || "";
+  document.getElementById("edit-bio").value = perfil.bio || "";
+  fotoEditada = undefined;
+  mostrarPreviewFoto(perfil.foto);
+  mostrarErroPerfil(usernameRecusado && !meuPerfil()
+    ? `O nome de usuário ${usernameRecusado} já está em uso. Escolha outro.` : "");
+
+  const modal = document.getElementById("modal-perfil");
+  modal.dataset.completar = completar ? "1" : "";
+  document.getElementById("aviso-perfil").hidden = !completar;
+  document.getElementById("titulo-editar-perfil").textContent = completar ? "Complete seu perfil" : "Editar perfil";
+  mostrarModal(modal);
+  document.getElementById(completar ? "edit-username" : "edit-nome").focus();
+}
+
+function fecharModalPerfil() {
+  const modal = document.getElementById("modal-perfil");
+  esconderModal(modal);
+  modal.dataset.completar = "";
+}
+
+function mostrarErroPerfil(texto) {
+  const erro = document.getElementById("erro-perfil");
+  erro.textContent = texto;
+  erro.hidden = !texto;
+}
+
+function mostrarPreviewFoto(foto) {
+  fotoNaPrevia = foto || null;
+  document.getElementById("preview-foto").replaceChildren(criarAvatar({ foto: fotoNaPrevia }, 56));
+  document.getElementById("btn-remover-foto").hidden = !fotoNaPrevia;
+  document.getElementById("editar-foto-nome").textContent =
+    limparUsername(document.getElementById("edit-username").value) || "seu perfil";
+}
+
+document.getElementById("edit-username").addEventListener("input", () => mostrarPreviewFoto(fotoNaPrevia));
+
+document.getElementById("input-foto").addEventListener("change", async (e) => {
+  const arquivo = e.target.files[0];
+  e.target.value = "";
+  if (!arquivo) return;
+  if (!pareceImagem(arquivo)) {
+    mostrarToast("Escolha um arquivo de imagem.");
+    return;
+  }
+  try {
+    fotoEditada = await reduzirFoto(arquivo);
+    mostrarPreviewFoto(fotoEditada);
+  } catch (erro) {
+    console.error("Erro ao abrir a foto:", erro);
+    alert(mensagemErroImagem(arquivo));
+  }
+});
+
+document.getElementById("btn-remover-foto").addEventListener("click", () => {
+  fotoEditada = null;
+  mostrarPreviewFoto(null);
+});
+
+document.getElementById("btn-fechar-perfil").addEventListener("click", fecharModalPerfil);
+
+document.getElementById("btn-salvar-perfil").addEventListener("click", async () => {
+  const nome = document.getElementById("edit-nome").value.trim().slice(0, 50);
+  const username = limparUsername(document.getElementById("edit-username").value);
+  const bio = document.getElementById("edit-bio").value.trim().slice(0, 150);
+  mostrarErroPerfil("");
+
+  if (!USERNAME_VALIDO.test(username)) {
+    mostrarErroPerfil("O nome de usuário pode ter até 30 caracteres: letras minúsculas, números, ponto e _.");
+    return;
+  }
+  const emUso = [...perfis.entries()].some(([uid, p]) => uid !== meuUid && p.username === username);
+  if (emUso) {
+    mostrarErroPerfil(`O nome de usuário ${username} já está em uso. Escolha outro.`);
+    return;
+  }
+
+  const dados = { nome, username, bio };
+  if (fotoEditada !== undefined) dados.foto = fotoEditada === null ? deleteField() : fotoEditada;
+  if (!meuPerfil()) {
+    dados.seguindo = [];
+    dados.criadoEm = serverTimestamp();
+  }
+
+  const botao = document.getElementById("btn-salvar-perfil");
+  botao.disabled = true;
+  try {
+    await setDoc(doc(db, COL_USUARIOS, meuUid), dados, { merge: true });
+    usernameRecusado = "";
+    fecharModalPerfil();
+  } catch (e) {
+    console.error("Erro ao salvar o perfil:", e);
+    mostrarErroPerfil("Não foi possível salvar o perfil. Tente de novo.");
+  } finally {
+    botao.disabled = false;
+  }
+});
+
+// o tempo relativo ("2 min") anda sozinho
+setInterval(() => {
+  for (const t of document.querySelectorAll("#conteudo time[datetime]")) {
+    t.textContent = tempoCurto(new Date(t.dateTime));
+  }
+}, 60000);

@@ -1,0 +1,16 @@
+{
+  "firestore": {
+    "rules": "firestore.rules"
+  },
+  "hosting": {
+    "public": ".",
+    "ignore": ["firebase.json", "firestore.rules", "README.md", "**/.*"]
+  },
+  "emulators": {
+    "singleProjectMode": true,
+    "auth": { "host": "0.0.0.0", "port": 19099 },
+    "firestore": { "host": "0.0.0.0", "port": 18080 },
+    "hosting": { "host": "0.0.0.0", "port": 15000 },
+    "ui": { "enabled": false }
+  }
+}
