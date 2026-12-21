@@ -543,7 +543,8 @@ body.logado #app {
   background: #fff;
   object-fit: contain;
   object-position: center;
-  padding: 22%;
+  /* proporcional ao avatar (padding em % seria calculado sobre a largura da linha inteira) */
+  padding: calc(var(--tam) * 0.22);
   box-sizing: border-box;
 }
 
@@ -1170,9 +1171,7 @@ body.logado #app {
 .perfil-botoes { grid-area: botoes; }
 
 .perfil-avatar .avatar {
-  width: 86px;
-  height: 86px;
-  font-size: 62px;
+  --tam: 86px !important; /* vence o tamanho que o JS põe no elemento */
 }
 
 .perfil-username {
@@ -1273,9 +1272,7 @@ body.logado #app {
   }
 
   .perfil-avatar .avatar {
-    width: 150px;
-    height: 150px;
-    font-size: 108px;
+    --tam: 150px !important; /* vence o tamanho que o JS põe no elemento */
   }
 
   .perfil-numeros {
@@ -2023,9 +2020,7 @@ body.logado #app {
     grid-template-columns: 180px auto 1fr;
   }
   .perfil-avatar .avatar {
-    width: 120px;
-    height: 120px;
-    font-size: 86px;
+    --tam: 120px !important; /* vence o tamanho que o JS põe no elemento */
   }
   .perfil-numeros {
     gap: 28px;
@@ -2053,9 +2048,7 @@ body.logado #app {
     font-size: 13px;
   }
   .perfil-avatar .avatar {
-    width: 72px;
-    height: 72px;
-    font-size: 52px;
+    --tam: 72px !important; /* vence o tamanho que o JS põe no elemento */
   }
   .modal-overlay {
     padding: 8px;
