@@ -585,7 +585,7 @@ body.logado #app {
 /* fileira de fotos redondas no topo */
 .stories {
   display: flex;
-  gap: 14px;
+  gap: 10px;
   overflow-x: auto;
   padding: 12px 12px 14px;
   scrollbar-width: none;
@@ -600,18 +600,18 @@ body.logado #app {
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  width: 84px;
+  width: 94px;
   flex-shrink: 0;
 }
 
 .story-foto {
   position: relative;
-  padding: 3px;
+  padding: 2.5px;
   border-radius: 50%;
 }
 
 .story-foto .avatar {
-  border: 2px solid var(--fundo);
+  border: 2.5px solid var(--fundo);
 }
 
 .story-anel {
@@ -2456,7 +2456,7 @@ body.logado #app {
 /* ══════════════════ CELULARES PEQUENOS ══════════════════ */
 @media (max-width: 360px) {
   .stories {
-    gap: 10px;
+    gap: 6px;
     padding-left: 8px;
     padding-right: 8px;
   }
