@@ -1,6 +1,6 @@
 // A chave fica em scripts/config.js, que não vai para o Git: na publicação ele é
 // criado a partir do segredo FIREBASE_API_KEY (veja o README).
-import { FIREBASE_API_KEY } from "./config.js?v=20261221o";
+import { FIREBASE_API_KEY } from "./config.js?v=20261221p";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-app.js";
 import {
   getAuth,
@@ -443,6 +443,7 @@ function rotaAtual() {
   if (tela === "u" && id) return { tela: "perfil", id: decodeURIComponent(id) };
   if (tela === "p" && id) return { tela: "post", id: decodeURIComponent(id) };
   if (tela === "buscar") return { tela: "buscar" };
+  if (tela === "notificacoes") return { tela: "notificacoes" };
   return { tela: "feed" };
 }
 
@@ -487,8 +488,11 @@ function render() {
 
   const foco = guardarFoco();
   atualizarTopo(rota);
+  if (rota.tela !== "notificacoes") novasDaVisita = null;
+  atualizarAvisoNotificacoes();
   if (rota.tela === "perfil") renderPerfil(conteudo, rota.id);
   else if (rota.tela === "conexoes") renderConexoes(conteudo, rota.id, rota.aba);
+  else if (rota.tela === "notificacoes") renderNotificacoes(conteudo);
   else if (rota.tela === "post") renderPaginaPost(conteudo, rota.id);
   else if (rota.tela === "buscar") renderBusca(conteudo);
   else renderFeed(conteudo);
@@ -1057,6 +1061,171 @@ function criarLinhaConexao(uid, podeDeixarDeSeguir) {
         itens: [{ rotulo: "Deixar de seguir", perigo: true, acao: () => alternarSeguir(uid) }]
       });
     }, "btn-acao conexao-remover"));
+  }
+  return li;
+}
+
+// ══════════════════ NOTIFICAÇÕES ══════════════════
+// Montadas com os dados que o app já recebe: curtidas e comentários nos seus posts e quem segue você.
+// Curtidas e seguidores não têm data no banco, então o aparelho anota quando viu cada um (localStorage);
+// essa anotação também diz o que ainda não foi visto (o ponto vermelho no coração).
+let novasDaVisita = null; // chaves que eram novas quando a tela de notificações foi aberta
+
+function chaveVistas() {
+  return "shaogallery_notif_" + meuUid;
+}
+
+function lerVistas() {
+  try {
+    return JSON.parse(localStorage.getItem(chaveVistas())) || null;
+  } catch {
+    return null;
+  }
+}
+
+function salvarVistas(vistas) {
+  try {
+    localStorage.setItem(chaveVistas(), JSON.stringify(vistas));
+  } catch { /* navegação anônima sem espaço: só perde o ponto vermelho */ }
+}
+
+function montarNotificacoes() {
+  const itens = [];
+  for (const p of posts) {
+    if (p.uid !== meuUid) continue;
+    for (const uid of p.curtidoPor || []) {
+      if (uid !== meuUid && perfis.has(uid)) itens.push({ chave: `c:${p.id}:${uid}`, tipo: "curtida", uid, post: p });
+    }
+    for (const c of comentariosPorPost.get(p.id) || []) {
+      if (c.uid !== meuUid && perfis.has(c.uid)) {
+        itens.push({ chave: "m:" + c.id, tipo: "comentario", uid: c.uid, post: p, texto: c.texto, data: c.data });
+      }
+    }
+  }
+  for (const uid of seguidoresDe(meuUid)) {
+    if (uid !== meuUid) itens.push({ chave: "s:" + uid, tipo: "seguidor", uid });
+  }
+
+  // anota as que apareceram agora; na primeira vez neste aparelho, sem hora conhecida (0)
+  const antes = lerVistas();
+  const vistas = {};
+  const agora = Date.now();
+  for (const n of itens) {
+    vistas[n.chave] = antes?.[n.chave] || { t: antes ? agora : 0, lida: false };
+    n.vista = vistas[n.chave];
+    n.quando = n.data?.toMillis ? n.data.toMillis() : n.vista.t;
+  }
+  salvarVistas(vistas); // também apaga o que sumiu (curtida desfeita, comentário apagado)
+  itens.sort((a, b) => b.quando - a.quando);
+  return itens;
+}
+
+function atualizarAvisoNotificacoes() {
+  const temNova = montarNotificacoes().some(n => !n.vista.lida);
+  for (const ponto of document.querySelectorAll(".ponto-notif")) ponto.hidden = !temNova;
+  const aqui = rotaAtual().tela === "notificacoes";
+  for (const i of document.querySelectorAll(".topo-notif i, .menu-notif i")) {
+    i.classList.toggle("fa-solid", aqui);
+    i.classList.toggle("fa-regular", !aqui);
+  }
+}
+
+function marcarNotificacoesLidas() {
+  const vistas = lerVistas() || {};
+  for (const chave in vistas) vistas[chave].lida = true;
+  salvarVistas(vistas);
+  for (const ponto of document.querySelectorAll(".ponto-notif")) ponto.hidden = true;
+}
+
+function renderNotificacoes(conteudo) {
+  const itens = montarNotificacoes();
+  // guarda quais eram novas (para destacar enquanto a tela estiver aberta) e marca tudo como visto
+  novasDaVisita ||= new Set();
+  for (const n of itens) if (!n.vista.lida) novasDaVisita.add(n.chave);
+  marcarNotificacoesLidas();
+
+  const coluna = el("div", "coluna-notif");
+  const cab = el("header", "conexoes-cab");
+  cab.append(botaoIcone("fa-solid fa-arrow-left", "Voltar", () => {
+    if (history.length > 1) history.back();
+    else location.hash = "#/";
+  }, "btn-acao"), el("h2", null, "Notificações"));
+  coluna.append(cab);
+
+  if (!itens.length) {
+    coluna.append(aviso("fa-regular fa-heart", "Atividade nas suas publicações",
+      "Quando alguém curtir ou comentar suas fotos, ou começar a seguir você, isso aparecerá aqui."));
+    conteudo.replaceChildren(coluna);
+    return;
+  }
+
+  // curtidas no mesmo post viram uma linha só ("fulano e mais 2 curtiram...")
+  const linhas = [];
+  const curtidasPorPost = new Map();
+  for (const n of itens) {
+    if (n.tipo === "curtida") {
+      let grupo = curtidasPorPost.get(n.post.id);
+      if (!grupo) {
+        grupo = { tipo: "curtidas", post: n.post, pessoas: [], chaves: [], quando: n.quando };
+        curtidasPorPost.set(n.post.id, grupo);
+        linhas.push(grupo);
+      }
+      grupo.pessoas.push(n.uid);
+      grupo.chaves.push(n.chave);
+    } else {
+      linhas.push({ ...n, chaves: [n.chave] });
+    }
+  }
+
+  const novas = linhas.filter(l => l.chaves.some(c => novasDaVisita.has(c)));
+  const antigas = linhas.filter(l => !novas.includes(l));
+  for (const [titulo, grupo] of [["Novas", novas], [novas.length ? "Anteriores" : "", antigas]]) {
+    if (!grupo.length) continue;
+    if (titulo) coluna.append(el("h3", "notif-secao", titulo));
+    const ul = el("ul", "notif-lista");
+    for (const l of grupo) ul.append(criarLinhaNotificacao(l, novas.includes(l)));
+    coluna.append(ul);
+  }
+  conteudo.replaceChildren(coluna);
+}
+
+function criarLinhaNotificacao(l, nova) {
+  const li = el("li", "notif" + (nova ? " nova" : ""));
+  const quem = l.tipo === "curtidas" ? l.pessoas[0] : l.uid;
+  const autor = autorDe(quem);
+
+  const foto = el("a", "notif-foto");
+  foto.href = "#/u/" + encodeURIComponent(quem);
+  foto.setAttribute("aria-label", "Perfil de " + autor.username);
+  foto.append(criarAvatar(autor, 44));
+
+  const texto = el("p", "notif-texto");
+  const nome = (uid) => linkPerfil(uid, autorDe(uid).username, "notif-nome");
+  if (l.tipo === "curtidas") {
+    texto.append(nome(l.pessoas[0]));
+    if (l.pessoas.length === 2) texto.append(" e ", nome(l.pessoas[1]));
+    else if (l.pessoas.length > 2) texto.append(" e mais " + plural(l.pessoas.length - 1, "pessoa", "pessoas"));
+    texto.append(l.pessoas.length > 1 ? " curtiram sua publicação." : " curtiu sua publicação.");
+  } else if (l.tipo === "comentario") {
+    texto.append(nome(l.uid), " comentou: ", el("span", "notif-comentario", l.texto));
+  } else {
+    texto.append(nome(l.uid), " começou a seguir você.");
+  }
+  // curtidas e seguidores vistos na primeira vez neste aparelho não têm hora conhecida
+  if (l.quando) texto.append(" ", criarTempo(l.data || { toDate: () => new Date(l.quando) }, "tempo notif-tempo"));
+
+  li.append(foto, texto);
+
+  if (l.post) {
+    const miniatura = el("a", "notif-miniatura");
+    miniatura.href = "#/p/" + encodeURIComponent(l.post.id);
+    miniatura.setAttribute("aria-label", "Ver a publicação");
+    miniatura.append(imagemDoPost(l.post, "notif-" + l.chaves[0]));
+    li.append(miniatura);
+  } else {
+    const sigo = (meuPerfil()?.seguindo || []).includes(l.uid);
+    li.append(botaoTexto(sigo ? "Seguindo" : "Seguir de volta", (sigo ? "btn-cinza" : "btn-azul") + " notif-botao",
+      () => alternarSeguir(l.uid)));
   }
   return li;
 }

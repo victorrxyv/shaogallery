@@ -397,6 +397,7 @@ body.logado #app {
 
 .menu-logo,
 .menu .menu-sair,
+.menu .menu-notif,
 .menu-item > span:not(.menu-avatar) {
   display: none;
 }
@@ -492,6 +493,10 @@ body.logado #app {
   .menu .menu-sair {
     display: flex;
     margin-top: auto;
+  }
+
+  .menu .menu-notif {
+    display: flex;
   }
 
   .conteudo {
@@ -1482,6 +1487,99 @@ body.logado #app {
   .conexao-botao {
     padding: 7px 10px;
   }
+}
+
+/* ══════════════════ NOTIFICAÇÕES ══════════════════ */
+.topo-notif,
+.menu-notif i {
+  position: relative;
+}
+
+/* ponto vermelho: tem notificação nova */
+.ponto-notif {
+  position: absolute;
+  top: 6px;
+  right: 5px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--vermelho);
+  border: 2px solid var(--fundo);
+  box-sizing: content-box;
+}
+
+.menu-notif .ponto-notif {
+  top: -3px;
+  right: -4px;
+}
+
+.coluna-notif {
+  max-width: 600px;
+  margin: 0 auto;
+  padding-bottom: 16px;
+}
+
+.notif-secao {
+  font-size: 16px;
+  font-weight: 700;
+  padding: 16px 16px 6px;
+}
+
+.notif-lista {
+  list-style: none;
+}
+
+.notif {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px;
+}
+
+.notif.nova {
+  background: rgba(0, 149, 246, 0.08);
+}
+
+.notif-foto {
+  flex-shrink: 0;
+}
+
+.notif-texto {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.notif-nome {
+  font-weight: 600;
+}
+
+.notif-tempo {
+  color: var(--texto-2);
+  white-space: nowrap;
+}
+
+.notif-miniatura {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--fundo-3);
+}
+
+.notif-miniatura img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.notif-botao {
+  flex-shrink: 0;
+  padding: 7px 14px;
 }
 
 /* ══════════════════ AVISOS E CARREGANDO ══════════════════ */
