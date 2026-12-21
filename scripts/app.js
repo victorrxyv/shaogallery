@@ -1,6 +1,6 @@
 // A chave fica em scripts/config.js, que não vai para o Git: na publicação ele é
 // criado a partir do segredo FIREBASE_API_KEY (veja o README).
-import { FIREBASE_API_KEY } from "./config.js?v=20261221g";
+import { FIREBASE_API_KEY } from "./config.js?v=20261221h";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-app.js";
 import {
   getAuth,
@@ -1091,6 +1091,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   const opcoes = document.getElementById("modal-opcoes");
   if (opcoes.classList.contains("aberto")) esconderModal(opcoes);
+  else if (cameraAberta) fecharCamera();
   else if (document.getElementById("modal-publicar").classList.contains("aberto")) fecharNovaPublicacao();
   else fecharModalPerfil();
 });
@@ -1137,7 +1138,8 @@ function abrirNovaPublicacao() {
 
 function mostrarPassoPublicar() {
   const temFoto = !!fotoNova;
-  document.getElementById("publicar-escolher").hidden = temFoto;
+  document.getElementById("publicar-escolher").hidden = temFoto || cameraAberta;
+  document.getElementById("publicar-camera").hidden = temFoto || !cameraAberta;
   document.getElementById("publicar-legenda").hidden = !temFoto;
   document.getElementById("btn-compartilhar").hidden = !temFoto;
   document.getElementById("modal-publicar").querySelector(".modal-box").classList.toggle("com-foto", temFoto);
@@ -1159,6 +1161,7 @@ function fecharNovaPublicacao(semPerguntar = false) {
     });
     return;
   }
+  fecharCamera(false);
   esconderModal(modal);
   setTimeout(limparNovaPublicacao, 170);
 }
@@ -1233,11 +1236,130 @@ document.getElementById("legenda").addEventListener("keydown", (e) => {
     compartilhar();
   }
 });
-document.getElementById("btn-trocar-foto").addEventListener("click", () => document.getElementById("input-imagem").click());
-document.getElementById("input-imagem").addEventListener("change", (e) => {
-  const arquivo = e.target.files[0];
-  e.target.value = "";
-  usarFotoNova(arquivo);
+document.getElementById("btn-trocar-foto").addEventListener("click", () => {
+  // volta para a tela de escolher (galeria ou câmera)
+  fotoNova = null;
+  document.getElementById("previa-img").removeAttribute("src");
+  mostrarPassoPublicar();
+});
+for (const id of ["input-imagem", "input-camera"]) {
+  document.getElementById(id).addEventListener("change", (e) => {
+    const arquivo = e.target.files[0];
+    e.target.value = "";
+    usarFotoNova(arquivo);
+  });
+}
+
+// ══════════════════ TIRAR FOTO ══════════════════
+// No celular, o input com capture abre o app de câmera do aparelho.
+// No computador, a webcam aparece dentro da janela, com o botão de disparo.
+let cameraAberta = false;
+let streamCamera = null;
+let ladoCamera = "user"; // "user" (frontal) ou "environment" (traseira)
+
+const ehCelular = () => matchMedia("(pointer: coarse)").matches;
+
+document.getElementById("btn-tirar-foto").addEventListener("click", () => {
+  if (ehCelular() || !navigator.mediaDevices?.getUserMedia) {
+    document.getElementById("input-camera").click();
+  } else {
+    abrirCamera();
+  }
+});
+
+async function abrirCamera() {
+  cameraAberta = true;
+  mostrarPassoPublicar();
+  await ligarCamera();
+}
+
+async function ligarCamera() {
+  const video = document.getElementById("camera-video");
+  const disparo = document.getElementById("btn-camera-disparo");
+  pararStream();
+  disparo.disabled = true;
+  mostrarAvisoCamera("Abrindo a câmera…");
+  try {
+    streamCamera = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: ladoCamera, width: { ideal: 1920 }, height: { ideal: 1080 } },
+      audio: false
+    });
+    if (!cameraAberta) { pararStream(); return; } // fechou enquanto abria
+    video.srcObject = streamCamera;
+    await video.play().catch(() => {});
+    // a frontal aparece espelhada, como num espelho
+    const config = streamCamera.getVideoTracks()[0]?.getSettings() || {};
+    video.classList.toggle("espelhado", (config.facingMode || ladoCamera) !== "environment");
+    mostrarAvisoCamera("");
+    disparo.disabled = false;
+    // só mostra "trocar de câmera" quando há mais de uma
+    const dispositivos = await navigator.mediaDevices.enumerateDevices().catch(() => []);
+    document.getElementById("btn-camera-virar").hidden =
+      dispositivos.filter(d => d.kind === "videoinput").length < 2;
+  } catch (erro) {
+    console.error("Erro ao abrir a câmera:", erro);
+    const mensagens = {
+      NotAllowedError: "O navegador não deixou usar a câmera. Libere o acesso no cadeado ao lado do endereço do site e tente de novo.",
+      NotFoundError: "Nenhuma câmera foi encontrada neste aparelho.",
+      NotReadableError: "A câmera está sendo usada por outro programa. Feche-o e tente de novo.",
+      OverconstrainedError: "Esta câmera não está disponível. Tente a outra."
+    };
+    mostrarAvisoCamera(mensagens[erro?.name] || "Não foi possível abrir a câmera.");
+  }
+}
+
+function mostrarAvisoCamera(texto) {
+  const aviso = document.getElementById("camera-aviso");
+  aviso.textContent = texto;
+  aviso.hidden = !texto;
+}
+
+function pararStream() {
+  if (streamCamera) {
+    for (const trilha of streamCamera.getTracks()) trilha.stop();
+    streamCamera = null;
+  }
+  document.getElementById("camera-video").srcObject = null;
+}
+
+// fecha a câmera e, se pedido, volta para a tela de escolher
+function fecharCamera(voltar = true) {
+  if (!cameraAberta && !streamCamera) return;
+  cameraAberta = false;
+  pararStream();
+  if (voltar) mostrarPassoPublicar();
+}
+
+document.getElementById("btn-camera-cancelar").addEventListener("click", () => fecharCamera());
+
+document.getElementById("btn-camera-virar").addEventListener("click", () => {
+  ladoCamera = ladoCamera === "user" ? "environment" : "user";
+  ligarCamera();
+});
+
+document.getElementById("btn-camera-disparo").addEventListener("click", () => {
+  const video = document.getElementById("camera-video");
+  if (!streamCamera || !video.videoWidth) return;
+  const canvas = document.createElement("canvas");
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  // só a prévia é espelhada; a foto sai sem espelhar, com textos legíveis (como no Instagram)
+  canvas.getContext("2d").drawImage(video, 0, 0);
+  // flash rápido na tela
+  const visor = document.querySelector(".camera-visor");
+  visor.classList.remove("flash");
+  void visor.offsetWidth;
+  visor.classList.add("flash");
+  canvas.toBlob((blob) => {
+    if (!blob) return;
+    fecharCamera(false);
+    usarFotoNova(new File([blob], "foto.jpg", { type: "image/jpeg" }));
+  }, "image/jpeg", 0.92);
+});
+
+// a câmera desliga se a pessoa sair da aba
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && cameraAberta) fecharCamera();
 });
 
 // arrastar a foto para a área de escolha (no computador)
