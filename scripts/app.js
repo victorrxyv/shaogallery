@@ -1,6 +1,6 @@
 // A chave fica em scripts/config.js, que não vai para o Git: na publicação ele é
 // criado a partir do segredo FIREBASE_API_KEY (veja o README).
-import { FIREBASE_API_KEY } from "./config.js?v=20261221k";
+import { FIREBASE_API_KEY } from "./config.js?v=20261221l";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-app.js";
 import {
   getAuth,
@@ -170,9 +170,10 @@ function criarAvatar(pessoa, tamanho = 32) {
     avatar.src = foto;
     avatar.alt = "";
   } else {
-    avatar = el("span", "avatar avatar-vazio");
-    avatar.append(icone("fa-solid fa-user"));
-    avatar.setAttribute("aria-hidden", "true");
+    // sem foto: a silhueta padrão (img/sem-foto.webp) sobre fundo branco
+    avatar = el("img", "avatar avatar-vazio");
+    avatar.src = "img/sem-foto.webp";
+    avatar.alt = "";
   }
   avatar.style.setProperty("--tam", tamanho + "px");
   return avatar;

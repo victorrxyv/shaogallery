@@ -538,19 +538,13 @@ body.logado #app {
   flex-shrink: 0;
 }
 
-/* sem foto: silhueta cinza, como a do Instagram */
+/* sem foto: silhueta cinza sobre fundo branco; o corpo encosta embaixo e o círculo corta */
 .avatar-vazio {
-  background: #4f4f4f;
-  color: #dbdbdb;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  overflow: hidden;
-  font-size: calc(var(--tam) * 0.72);
-}
-
-.avatar-vazio i {
-  transform: translateY(14%);
+  background: #fff;
+  object-fit: contain;
+  object-position: center bottom;
+  padding: 18% 17% 0;
+  box-sizing: border-box;
 }
 
 /* ══════════════════ FEED ══════════════════ */
