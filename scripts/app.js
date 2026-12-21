@@ -1,6 +1,6 @@
 // A chave fica em scripts/config.js, que não vai para o Git: na publicação ele é
 // criado a partir do segredo FIREBASE_API_KEY (veja o README).
-import { FIREBASE_API_KEY } from "./config.js?v=20261221h";
+import { FIREBASE_API_KEY } from "./config.js?v=20261221i";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-app.js";
 import {
   getAuth,
@@ -1204,7 +1204,7 @@ async function compartilhar() {
   const botao = document.getElementById("btn-compartilhar");
   publicando = true;
   botao.disabled = true;
-  botao.textContent = "Compartilhando…";
+  botao.textContent = "Postando…";
   try {
     await addDoc(collection(db, COL_POSTS), {
       uid: meuUid,
@@ -1223,7 +1223,7 @@ async function compartilhar() {
   } finally {
     publicando = false;
     botao.disabled = false;
-    botao.textContent = "Compartilhar";
+    botao.textContent = "Postar";
   }
 }
 

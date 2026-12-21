@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#000000">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.6.0/css/all.min.css" integrity="sha512-Kc323vGBEqzTmouAECnVceyQqyqdsSiqLQISBL29aUW4U/M7pSPA/gEUZQqv1cwx4OnYxTxve5UMg5GT6L4JJg==" crossorigin="anonymous" referrerpolicy="no-referrer"/>
   <!-- ?v= muda a cada versão publicada, para o navegador não juntar página nova com código antigo do cache -->
-  <link rel="stylesheet" href="styles/style.css?v=20261221h">
+  <link rel="stylesheet" href="styles/style.css?v=20261221i">
   <title>Shaogallery</title>
 </head>
 <body class="iniciando">
@@ -106,7 +106,6 @@
           <i class="fa-solid fa-xmark" aria-hidden="true"></i>
         </button>
         <h2 id="titulo-publicar">Criar nova publicação</h2>
-        <button type="button" class="modal-cab-lado link-azul" id="btn-compartilhar" hidden>Compartilhar</button>
       </header>
 
       <!-- passo 1: escolher a foto ou tirar uma -->
@@ -152,6 +151,7 @@
           <label for="legenda" class="sr-only">Legenda</label>
           <textarea id="legenda" rows="6" maxlength="2200" placeholder="Escreva uma legenda..."></textarea>
           <p class="publicar-contador" id="contador-legenda">0/2.200</p>
+          <button type="button" class="btn-azul btn-postar" id="btn-compartilhar" hidden>Postar</button>
         </div>
       </div>
     </article>
@@ -207,6 +207,6 @@
   <!-- aviso rápido, ex.: "Link copiado" -->
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="scripts/app.js?v=20261221h"></script>
+  <script type="module" src="scripts/app.js?v=20261221i"></script>
 </body>
 </html>

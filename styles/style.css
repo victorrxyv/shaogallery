@@ -182,7 +182,7 @@ body.logado #app {
 
 .btn-acao {
   color: var(--texto);
-  font-size: 24px;
+  font-size: 22px;
   line-height: 1;
   padding: 8px;
   transition: color 0.15s, transform 0.1s;
@@ -738,7 +738,14 @@ body.logado #app {
 .post-acoes {
   display: flex;
   align-items: center;
+  gap: 8px;
   margin: 4px 0 2px -8px;
+}
+
+@media (max-width: 480px) {
+  .post-acoes .btn-acao {
+    font-size: 21px;
+  }
 }
 
 .btn-curtir.ativo,
@@ -1625,6 +1632,16 @@ body.logado #app {
   color: #737373;
   font-size: 12px;
   text-align: right;
+}
+
+/* botão de publicar, embaixo da legenda */
+.btn-postar {
+  width: 100%;
+  padding: 10px 16px;
+  border-radius: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  margin-top: auto;
 }
 
 @media (min-width: 768px), (orientation: landscape) and (max-height: 500px) and (min-width: 560px) {
