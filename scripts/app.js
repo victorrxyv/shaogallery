@@ -1,6 +1,5 @@
 // A chave fica em scripts/config.js, que não vai para o Git: na publicação ele é
 // criado a partir do segredo FIREBASE_API_KEY (veja o README).
-import { FIREBASE_API_KEY } from "./config.js?v=20261221p";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-app.js";
 import {
   getAuth,
@@ -32,8 +31,25 @@ import {
 
 // Projeto do Firebase do Shaogallery (shaogalerry-ced4b). Os dados do banco
 // são protegidos pelas regras (firestore.rules).
+// Sem o config.js (cópia baixada do GitHub, por exemplo) o app não teria como iniciar:
+// avisa na tela em vez de ficar parado no logo
+async function lerChave() {
+  try {
+    return (await import("./config.js?v=20261221q")).FIREBASE_API_KEY;
+  } catch (erro) {
+    console.error("Não foi possível carregar scripts/config.js:", erro);
+    const tela = document.getElementById("tela-inicial");
+    tela.removeAttribute("aria-hidden");
+    tela.classList.add("com-erro");
+    tela.append(Object.assign(document.createElement("p"), {
+      textContent: "Falta o arquivo scripts/config.js com a chave do Firebase. Copie scripts/config.example.js para scripts/config.js e cole a chave (veja o README)."
+    }));
+    throw erro;
+  }
+}
+
 const firebaseConfig = {
-  apiKey: FIREBASE_API_KEY,
+  apiKey: await lerChave(),
   authDomain: "shaogalerry-ced4b.firebaseapp.com",
   projectId: "shaogalerry-ced4b",
   storageBucket: "shaogalerry-ced4b.firebasestorage.app",

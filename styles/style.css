@@ -115,6 +115,23 @@ body.logado #app {
   animation: pulsar 1.4s ease-in-out infinite;
 }
 
+#tela-inicial.com-erro {
+  flex-direction: column;
+  gap: 20px;
+  padding: 24px;
+  text-align: center;
+}
+
+#tela-inicial.com-erro img {
+  animation: none;
+}
+
+#tela-inicial.com-erro p {
+  max-width: 360px;
+  color: var(--texto-2);
+  line-height: 1.4;
+}
+
 @keyframes pulsar {
   50% { opacity: 0.5; }
 }
