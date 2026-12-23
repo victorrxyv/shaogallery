@@ -39,7 +39,7 @@ import {
 // avisa na tela em vez de ficar parado no logo
 async function lerChave() {
   try {
-    return (await import("./config.js?v=20261223i")).FIREBASE_API_KEY;
+    return (await import("./config.js?v=20261223j")).FIREBASE_API_KEY;
   } catch (erro) {
     console.error("Não foi possível carregar scripts/config.js:", erro);
     const tela = document.getElementById("tela-inicial");
