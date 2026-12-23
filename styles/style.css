@@ -630,6 +630,33 @@ body:not(.iniciando):not(.logado) #pagina-login {
   background: var(--gradiente);
 }
 
+/* já visto: anel cinza */
+.story-anel.visto {
+  background: #555;
+}
+
+.story-abrir {
+  display: block;
+  border-radius: 50%;
+}
+
+.perfil-story {
+  display: block;
+  padding: 3.2px;
+  border-radius: 50%;
+}
+
+.perfil-story .avatar {
+  border: 3px solid var(--fundo);
+}
+
+/* área de toque maior que o desenho do + */
+.story-mais::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+}
+
 .story-mais {
   position: absolute;
   right: 2px;
@@ -2506,6 +2533,204 @@ body:not(.iniciando):not(.logado) #pagina-login {
   .login-card {
     padding-left: 24px;
     padding-right: 24px;
+  }
+}
+
+/* ══════════════════ CRIAR STORY ══════════════════ */
+.publicar-tipos {
+  display: flex;
+  gap: 4px;
+  margin: 12px 16px 0;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--fundo-2);
+}
+
+.publicar-tipos button {
+  flex: 1;
+  padding: 8px;
+  border-radius: 7px;
+  color: var(--texto-2);
+  font-weight: 600;
+}
+
+.publicar-tipos button[aria-pressed="true"] {
+  background: var(--fundo-4);
+  color: var(--texto);
+}
+
+.modal-publicar.com-foto.de-story {
+  width: min(420px, 100%);
+}
+
+.de-story .publicar-legenda {
+  display: flex;
+  flex-direction: column;
+}
+
+.de-story .publicar-previa img {
+  width: 100%;
+  height: auto;
+  max-height: 60vh;
+  max-height: 60dvh;
+  object-fit: contain;
+}
+
+/* ══════════════════ VER STORIES ══════════════════ */
+.visor {
+  position: fixed;
+  inset: 0;
+  z-index: 45; /* acima do menu e abaixo das janelas de opções */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  background: #000;
+  animation: visor-abrir 0.2s ease-out;
+}
+
+@keyframes visor-abrir {
+  from { opacity: 0; transform: scale(0.94); }
+}
+
+.visor-quadro {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #000;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.visor-foto {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+}
+
+.visor-toque {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+
+.visor-topo {
+  position: absolute;
+  inset: 0 0 auto;
+  padding: calc(10px + var(--seguro-topo)) calc(10px + var(--seguro-dir)) 28px calc(10px + var(--seguro-esq));
+  background: linear-gradient(rgba(0, 0, 0, 0.6), transparent);
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+
+.visor-topo a,
+.visor-topo button {
+  pointer-events: auto;
+}
+
+/* segurando: só a foto na tela (espera um pouco, para o toque rápido não piscar) */
+.segurando .visor-topo {
+  opacity: 0;
+  transition-delay: 0.25s;
+}
+
+.visor-barras {
+  display: flex;
+  gap: 3px;
+}
+
+.visor-barra {
+  flex: 1;
+  height: 2px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.35);
+  overflow: hidden;
+}
+
+.visor-barra span {
+  display: block;
+  height: 100%;
+  background: #fff;
+  transform-origin: left;
+}
+
+.visor-cab {
+  display: flex;
+  align-items: center;
+  margin-top: 6px;
+}
+
+.visor-quem {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.visor-perfil {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.visor-perfil .avatar {
+  flex-shrink: 0;
+}
+
+.visor-perfil b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.visor-tempo {
+  flex-shrink: 0;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.visor-botao {
+  width: 44px;
+  height: 44px;
+  font-size: 22px;
+  color: #fff;
+}
+
+.visor-seta {
+  display: none;
+}
+
+@media (min-width: 768px) and (min-height: 501px) {
+  .visor {
+    background: #1a1a1a;
+  }
+  .visor-quadro {
+    height: min(94vh, 900px);
+    width: auto;
+    aspect-ratio: 9 / 16;
+    border-radius: 10px;
+  }
+  .visor-seta {
+    display: block;
+    width: 40px;
+    height: 40px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.8);
+    color: #1a1a1a;
+  }
+  .visor-seta.sem-uso {
+    visibility: hidden;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .visor {
+    animation: none;
   }
 }
 

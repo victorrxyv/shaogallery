@@ -72,6 +72,19 @@ service cloud.firestore {
       allow delete: if logado() && resource.data.uid == request.auth.uid;
     }
 
+    // ── Stories ── uma foto JPEG que o app mostra por 24 horas. Não dá para editar, só apagar.
+    match /ig_stories/{storyId} {
+      allow read: if logado();
+
+      allow create: if logado()
+        && request.resource.data.keys().hasOnly(['uid', 'imagem', 'data'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.data == request.time
+        && jpegValido(request.resource.data.imagem, 500000);
+
+      allow delete: if logado() && resource.data.uid == request.auth.uid;
+    }
+
     // ── Comentários ── postUid (dono do post) fica no comentário para ele poder apagar.
     match /ig_comentarios/{comentarioId} {
       allow read: if logado();

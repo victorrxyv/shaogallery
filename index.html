@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#000000">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.6.0/css/all.min.css" integrity="sha512-Kc323vGBEqzTmouAECnVceyQqyqdsSiqLQISBL29aUW4U/M7pSPA/gEUZQqv1cwx4OnYxTxve5UMg5GT6L4JJg==" crossorigin="anonymous" referrerpolicy="no-referrer"/>
   <!-- ?v= muda a cada versão publicada, para o navegador não juntar página nova com código antigo do cache -->
-  <link rel="stylesheet" href="styles/style.css?v=20261223e">
+  <link rel="stylesheet" href="styles/style.css?v=20261223f">
   <title>Shaogallery</title>
 </head>
 <body class="iniciando">
@@ -122,6 +122,11 @@
         </button>
         <h2 id="titulo-publicar">Criar nova publicação</h2>
       </header>
+
+      <div class="publicar-tipos" id="publicar-tipos" role="group" aria-label="O que você quer criar">
+        <button type="button" data-tipo="post">Publicação</button>
+        <button type="button" data-tipo="story">Story</button>
+      </div>
 
       <!-- passo 1: escolher a foto ou tirar uma -->
       <div class="publicar-escolher" id="publicar-escolher">
@@ -241,9 +246,35 @@
     <article class="modal-box modal-opcoes" id="opcoes-caixa"></article>
   </div>
 
+  <!-- ══════════════════ VER STORIES (tela cheia) ══════════════════ -->
+  <div class="visor" id="visor" role="dialog" aria-modal="true" aria-label="Stories" hidden>
+    <button type="button" class="visor-seta" id="visor-anterior" aria-label="Story anterior">
+      <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
+    </button>
+    <article class="visor-quadro" id="visor-quadro">
+      <img class="visor-foto" id="visor-foto" alt="" draggable="false">
+      <div class="visor-toque" id="visor-toque"></div>
+      <div class="visor-topo">
+        <div class="visor-barras" id="visor-barras"></div>
+        <header class="visor-cab">
+          <span class="visor-quem" id="visor-quem"></span>
+          <button type="button" class="visor-botao" id="visor-opcoes" aria-label="Opções do story">
+            <i class="fa-solid fa-ellipsis" aria-hidden="true"></i>
+          </button>
+          <button type="button" class="visor-botao" id="visor-fechar" aria-label="Fechar">
+            <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+          </button>
+        </header>
+      </div>
+    </article>
+    <button type="button" class="visor-seta" id="visor-proximo" aria-label="Próximo story">
+      <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+    </button>
+  </div>
+
   <!-- aviso rápido, ex.: "Link copiado" -->
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="scripts/app.js?v=20261223e"></script>
+  <script type="module" src="scripts/app.js?v=20261223f"></script>
 </body>
 </html>

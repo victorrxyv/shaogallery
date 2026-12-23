@@ -23,6 +23,7 @@ import {
   doc,
   setDoc,
   updateDoc,
+  deleteDoc,
   writeBatch,
   arrayUnion,
   arrayRemove,
@@ -35,7 +36,7 @@ import {
 // avisa na tela em vez de ficar parado no logo
 async function lerChave() {
   try {
-    return (await import("./config.js?v=20261223e")).FIREBASE_API_KEY;
+    return (await import("./config.js?v=20261223f")).FIREBASE_API_KEY;
   } catch (erro) {
     console.error("Não foi possível carregar scripts/config.js:", erro);
     const tela = document.getElementById("tela-inicial");
@@ -71,6 +72,8 @@ if (location.port === "15000") {
 const COL_USUARIOS = "ig_usuarios";
 const COL_POSTS = "ig_posts";
 const COL_COMENTARIOS = "ig_comentarios";
+const COL_STORIES = "ig_stories";
+const DURACAO_STORY = 24 * 60 * 60 * 1000; // some depois de 24 horas
 
 const LIMITE_LEGENDA = 2200;
 const LIMITE_COMENTARIO = 300;
@@ -82,6 +85,7 @@ let meuUid = null;
 let perfis = new Map();            // uid → perfil
 let posts = [];                    // do mais novo para o mais antigo
 let comentariosPorPost = new Map(); // postId → comentários, do mais antigo para o mais novo
+let stories = [];                  // das últimas 24 horas, do mais antigo para o mais novo
 let carregou = { perfis: false, posts: false, comentarios: false };
 let erroAoCarregar = false;
 let cancelarListeners = [];
@@ -425,6 +429,14 @@ function iniciarDados() {
     carregou.comentarios = true;
     render();
   }, erroDeLeitura));
+
+  // se os stories falharem (ex.: regras ainda não publicadas), o resto do app continua funcionando
+  const ontem = new Date(Date.now() - DURACAO_STORY);
+  cancelarListeners.push(onSnapshot(query(collection(db, COL_STORIES), where("data", ">", ontem), orderBy("data", "asc")), (snap) => {
+    stories = snap.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: "estimate" }) }));
+    render();
+  }, (erro) => console.error("Erro ao carregar os stories:", erro)));
+  apagarMeusStoriesVencidos();
 }
 
 function pararDados() {
@@ -433,6 +445,7 @@ function pararDados() {
   perfis = new Map();
   posts = [];
   comentariosPorPost = new Map();
+  stories = [];
   carregou = { perfis: false, posts: false, comentarios: false };
   erroAoCarregar = false;
   rascunhos.clear();
@@ -592,36 +605,284 @@ function renderFeed(conteudo) {
   conteudo.replaceChildren(coluna);
 }
 
-// Fileira de fotos redondas no topo (no lugar dos stories): você e quem você segue,
-// ou sugestões de perfis quando você ainda não segue ninguém
+// Stories no topo: você e quem você segue (ou sugestões de perfis quando você ainda não segue
+// ninguém). Quem tem story novo vem primeiro, com o anel colorido; sem story, abre o perfil
 function criarBarraPerfis(seguindo) {
   const barra = el("section", "stories");
   barra.setAttribute("aria-label", "Perfis");
 
-  const eu = el("button", "story");
-  eu.type = "button";
-  const meuAvatar = el("span", "story-foto story-eu");
-  meuAvatar.append(criarAvatar({ ...meuPerfil(), uid: meuUid }, 80));
-  const mais = el("span", "story-mais");
-  mais.append(icone("fa-solid fa-plus"));
-  meuAvatar.append(mais);
-  eu.append(meuAvatar, el("span", "story-nome", "Publicar"));
-  eu.addEventListener("click", abrirNovaPublicacao);
+  // o seu: a foto abre o seu story (ou cria o primeiro) e o + sempre cria outro
+  const criarStory = () => abrirNovaPublicacao("story");
+  const tenho = storiesDe(meuUid).length > 0;
+  const eu = el("div", "story");
+  const meuAvatar = el("span", "story-foto story-eu" + classeAnel(meuUid));
+  const abrirMeu = botaoTexto("", "story-abrir", tenho ? () => abrirStories([meuUid]) : criarStory);
+  abrirMeu.setAttribute("aria-label", tenho ? "Ver seu story" : "Adicionar ao seu story");
+  abrirMeu.append(criarAvatar({ ...meuPerfil(), uid: meuUid }, 80));
+  meuAvatar.append(abrirMeu, botaoIcone("fa-solid fa-plus", "Adicionar ao seu story", criarStory, "story-mais"));
+  eu.append(meuAvatar, el("span", "story-nome", "Seu story"));
   barra.append(eu);
 
   let uids = [...seguindo].filter(uid => perfis.has(uid));
-  if (uids.length === 0) uids = [...perfis.keys()].filter(uid => uid !== meuUid).slice(0, 15);
+  const sugestoes = uids.length === 0;
+  if (sugestoes) uids = [...perfis.keys()].filter(uid => uid !== meuUid);
+  const ordem = (uid) => (!storiesDe(uid).length ? 2 : temStoryNovo(uid) ? 0 : 1);
+  uids.sort((a, b) => ordem(a) - ordem(b));
+  if (sugestoes) uids = uids.slice(0, 15);
+  const comStory = uids.filter(uid => storiesDe(uid).length);
   for (const uid of uids) {
     const autor = autorDe(uid);
-    const item = el("a", "story");
-    item.href = "#/u/" + encodeURIComponent(uid);
-    const foto = el("span", "story-foto story-anel");
+    const temStory = comStory.includes(uid);
+    const item = el(temStory ? "button" : "a", "story");
+    if (temStory) {
+      item.type = "button";
+      item.setAttribute("aria-label", "Ver story de " + autor.username);
+      item.addEventListener("click", () => abrirStories(comStory, uid));
+    } else {
+      item.href = "#/u/" + encodeURIComponent(uid);
+    }
+    const foto = el("span", "story-foto" + classeAnel(uid));
     foto.append(criarAvatar(autor, 80));
     item.append(foto, el("span", "story-nome", autor.username));
     barra.append(item);
   }
   return barra;
 }
+
+// ══════════════════ STORIES ══════════════════
+const TEMPO_POR_STORY = 5000; // ms de cada foto na tela
+let visor = null; // enquanto aberto: { grupos: [{ uid, itens }], g, i, tempo, pronta, segurando }
+
+const dataEmMs = (s) => (s.data?.toMillis ? s.data.toMillis() : Date.now());
+
+function storiesDe(uid) {
+  const limite = Date.now() - DURACAO_STORY;
+  return stories.filter(s => s.uid === uid && dataEmMs(s) > limite);
+}
+
+// Quais stories já foram vistos fica anotado só neste aparelho (localStorage)
+const chaveStoriesVistos = () => "shaogallery_stories_" + meuUid;
+
+function lerStoriesVistos() {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(chaveStoriesVistos())) || []);
+  } catch {
+    return new Set();
+  }
+}
+
+function marcarStoryVisto(id) {
+  const vistos = lerStoriesVistos().add(id);
+  const ativos = new Set(stories.map(s => s.id)); // esquece os que já venceram
+  try {
+    localStorage.setItem(chaveStoriesVistos(), JSON.stringify([...vistos].filter(x => ativos.has(x))));
+  } catch { /* sem espaço: só deixa de marcar como visto */ }
+}
+
+function temStoryNovo(uid) {
+  const vistos = lerStoriesVistos();
+  return storiesDe(uid).some(s => !vistos.has(s.id));
+}
+
+function classeAnel(uid) {
+  if (!storiesDe(uid).length) return "";
+  return temStoryNovo(uid) ? " story-anel" : " story-anel visto";
+}
+
+// O app só mostra as últimas 24 horas; os vencidos saem do banco quando o dono entra
+async function apagarMeusStoriesVencidos() {
+  try {
+    const snap = await getDocs(query(collection(db, COL_STORIES), where("uid", "==", meuUid)));
+    const limite = Date.now() - DURACAO_STORY;
+    const vencidos = snap.docs.filter(d => dataEmMs(d.data({ serverTimestamps: "estimate" })) <= limite);
+    await Promise.all(vencidos.map(d => deleteDoc(d.ref)));
+  } catch (e) {
+    console.error("Erro ao apagar stories vencidos:", e);
+  }
+}
+
+// uids: a fila de pessoas; começa em "inicio" e segue para as próximas
+function abrirStories(uids, inicio = uids[0]) {
+  const grupos = uids.map(uid => ({ uid, itens: storiesDe(uid) })).filter(x => x.itens.length);
+  const g = grupos.findIndex(x => x.uid === inicio);
+  if (g < 0 || visor) return;
+  visor = { grupos, g, i: 0, tempo: 0, pronta: false, segurando: false };
+  visor.i = primeiroNaoVisto(grupos[g]);
+  // entra no histórico para o "voltar" do celular fechar o story em vez de sair da tela
+  history.pushState({ stories: true }, "", location.href);
+  document.getElementById("visor").hidden = false;
+  document.body.classList.add("modal-aberto");
+  mostrarStory();
+  document.getElementById("visor-fechar").focus({ preventScroll: true });
+  andarStory.antes = performance.now();
+  requestAnimationFrame(andarStory);
+}
+
+function primeiroNaoVisto(grupo) {
+  const vistos = lerStoriesVistos();
+  return Math.max(0, grupo.itens.findIndex(s => !vistos.has(s.id)));
+}
+
+// fecha pelo app: volta a entrada do histórico, e o popstate esconde a tela
+function sairDosStories() {
+  if (visor) history.back();
+}
+
+function fecharStories() {
+  if (!visor) return;
+  visor = null;
+  document.getElementById("visor").hidden = true;
+  document.getElementById("visor-foto").removeAttribute("src");
+  if (!document.querySelector(".modal-overlay.aberto")) document.body.classList.remove("modal-aberto");
+  render(); // atualiza os anéis
+}
+
+window.addEventListener("popstate", fecharStories);
+
+function mostrarStory() {
+  const grupo = visor.grupos[visor.g];
+  const story = grupo.itens[visor.i];
+  const autor = autorDe(grupo.uid);
+  visor.tempo = 0;
+  visor.pronta = false;
+
+  const foto = document.getElementById("visor-foto");
+  foto.src = story.imagem;
+  foto.alt = "Story de " + autor.username;
+  const pronta = () => { if (visor?.grupos[visor.g]?.itens[visor.i] === story) visor.pronta = true; };
+  foto.decode().then(pronta, pronta); // o tempo só conta com a foto na tela
+
+  const perfil = el("a", "visor-perfil");
+  perfil.href = "#/u/" + encodeURIComponent(grupo.uid);
+  perfil.append(criarAvatar(autor, 32), el("b", null, grupo.uid === meuUid ? "Seu story" : autor.username));
+  perfil.addEventListener("click", (e) => {
+    e.preventDefault();
+    // troca a entrada do story no histórico pela do perfil
+    if (location.hash === perfil.hash) sairDosStories();
+    else location.replace(perfil.href);
+  });
+  document.getElementById("visor-quem").replaceChildren(perfil, criarTempo(story.data, "visor-tempo"));
+  document.getElementById("visor-opcoes").hidden = grupo.uid !== meuUid;
+
+  document.getElementById("visor-barras").replaceChildren(...grupo.itens.map((_, n) => {
+    const barra = el("span", "visor-barra");
+    const cheio = el("span");
+    cheio.style.transform = `scaleX(${n < visor.i ? 1 : 0})`;
+    barra.append(cheio);
+    return barra;
+  }));
+  document.getElementById("visor-anterior").classList.toggle("sem-uso", visor.g === 0 && visor.i === 0);
+  marcarStoryVisto(story.id);
+}
+
+function andarStory(agora) {
+  if (!visor) return;
+  const passou = Math.max(0, Math.min(agora - andarStory.antes, 100)); // aba escondida não conta
+  andarStory.antes = agora;
+  const parado = !visor.pronta || visor.segurando || document.querySelector(".modal-overlay.aberto");
+  if (!parado) {
+    visor.tempo += passou;
+    const barra = document.getElementById("visor-barras").children[visor.i];
+    barra.firstChild.style.transform = `scaleX(${Math.min(1, visor.tempo / TEMPO_POR_STORY)})`;
+    if (visor.tempo >= TEMPO_POR_STORY && !proximoStory()) return;
+  }
+  requestAnimationFrame(andarStory);
+}
+
+// devolve false quando acabou a fila e os stories fecharam
+function proximoStory() {
+  if (visor.i < visor.grupos[visor.g].itens.length - 1) {
+    visor.i++;
+  } else if (visor.g < visor.grupos.length - 1) {
+    visor.g++;
+    visor.i = primeiroNaoVisto(visor.grupos[visor.g]);
+  } else {
+    sairDosStories();
+    return false;
+  }
+  mostrarStory();
+  return true;
+}
+
+function storyAnterior() {
+  if (visor.i > 0) {
+    visor.i--;
+  } else if (visor.g > 0) {
+    visor.g--;
+    visor.i = visor.grupos[visor.g].itens.length - 1;
+  }
+  mostrarStory(); // no primeiro de todos, recomeça
+}
+
+function confirmarApagarStory() {
+  const grupo = visor.grupos[visor.g];
+  const story = grupo.itens[visor.i];
+  abrirOpcoes({
+    titulo: "Apagar story?",
+    itens: [{
+      rotulo: "Apagar", perigo: true, acao: async () => {
+        try {
+          await deleteDoc(doc(db, COL_STORIES, story.id));
+        } catch (e) {
+          console.error("Erro ao apagar o story:", e);
+          mostrarToast("Não foi possível apagar o story.");
+          return;
+        }
+        mostrarToast("Story apagado");
+        if (!visor) return;
+        grupo.itens = grupo.itens.filter(s => s !== story);
+        if (!grupo.itens.length) {
+          sairDosStories();
+        } else {
+          visor.i = Math.min(visor.i, grupo.itens.length - 1);
+          mostrarStory();
+        }
+      }
+    }]
+  });
+}
+
+(function prepararVisor() {
+  document.getElementById("visor-fechar").addEventListener("click", sairDosStories);
+  document.getElementById("visor-opcoes").addEventListener("click", confirmarApagarStory);
+  document.getElementById("visor-anterior").addEventListener("click", storyAnterior);
+  document.getElementById("visor-proximo").addEventListener("click", proximoStory);
+  document.addEventListener("keydown", (e) => {
+    if (!visor || document.querySelector(".modal-overlay.aberto")) return;
+    if (e.key === "ArrowRight") proximoStory();
+    else if (e.key === "ArrowLeft") storyAnterior();
+  });
+
+  // toque: lado esquerdo volta, o resto avança; segurar pausa; arrastar para baixo fecha
+  const quadro = document.getElementById("visor-quadro");
+  const toque = document.getElementById("visor-toque");
+  let inicio = null;
+  const soltar = () => {
+    inicio = null;
+    quadro.classList.remove("segurando");
+    if (visor) visor.segurando = false;
+  };
+  toque.addEventListener("pointerdown", (e) => {
+    if (!visor || e.button !== 0) return;
+    inicio = { x: e.clientX, y: e.clientY, quando: performance.now() };
+    visor.segurando = true;
+    quadro.classList.add("segurando");
+    toque.setPointerCapture(e.pointerId);
+  });
+  toque.addEventListener("pointerup", (e) => {
+    if (!inicio) return;
+    const { x, y, quando } = inicio;
+    soltar();
+    if (!visor) return;
+    if (e.clientY - y > 80) { sairDosStories(); return; }
+    if (performance.now() - quando > 300 || Math.hypot(e.clientX - x, e.clientY - y) > 20) return;
+    const area = toque.getBoundingClientRect();
+    if (e.clientX - area.left < area.width / 3) storyAnterior();
+    else proximoStory();
+  });
+  toque.addEventListener("pointercancel", soltar);
+  toque.addEventListener("contextmenu", (e) => e.preventDefault());
+})();
 
 // ══════════════════ UM POST ══════════════════
 function imagemDoPost(p, onde) {
@@ -1145,7 +1406,14 @@ function renderPerfil(conteudo, uid) {
   const cab = el("header", "perfil-cab");
 
   const avatar = el("div", "perfil-avatar");
-  avatar.append(criarAvatar({ ...perfil, uid }, 150));
+  if (storiesDe(uid).length) {
+    const abrir = botaoTexto("", "perfil-story" + classeAnel(uid), () => abrirStories([uid]));
+    abrir.setAttribute("aria-label", "Ver story de " + perfil.username);
+    abrir.append(criarAvatar({ ...perfil, uid }, 150));
+    avatar.append(abrir);
+  } else {
+    avatar.append(criarAvatar({ ...perfil, uid }, 150));
+  }
 
   const nomeLinha = el("div", "perfil-linha-nome");
   nomeLinha.append(el("h2", "perfil-username", perfil.username));
@@ -1620,6 +1888,7 @@ function esconderModal(modal) {
 }
 
 function fecharTodosOsModais() {
+  fecharStories();
   fecharComentarios();
   fecharNovaPublicacao(true);
   fecharModalPerfil();
@@ -1642,6 +1911,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   const opcoes = document.getElementById("modal-opcoes");
   if (opcoes.classList.contains("aberto")) esconderModal(opcoes);
+  else if (visor) sairDosStories();
   else if (cameraAberta) fecharCamera();
   else if (document.getElementById("modal-publicar").classList.contains("aberto")) fecharNovaPublicacao();
   else if (comentariosAbertos) fecharComentarios();
@@ -1681,15 +1951,27 @@ document.addEventListener("click", (e) => {
 // ══════════════════ NOVA PUBLICAÇÃO ══════════════════
 let fotoNova = null; // data URL JPEG da foto escolhida
 let publicando = false;
+let tipoNovo = "post"; // "post" ou "story"
 
-function abrirNovaPublicacao() {
+function abrirNovaPublicacao(tipo) {
   if (faltaPerfil()) return;
+  tipoNovo = tipo === "story" ? "story" : "post"; // nos cliques diretos, "tipo" é o evento
   mostrarPassoPublicar();
   mostrarModal(document.getElementById("modal-publicar"));
 }
 
 function mostrarPassoPublicar() {
   const temFoto = !!fotoNova;
+  const story = tipoNovo === "story";
+  document.getElementById("titulo-publicar").textContent = story ? "Criar story" : "Criar nova publicação";
+  document.getElementById("publicar-tipos").hidden = temFoto || cameraAberta;
+  for (const b of document.querySelectorAll("#publicar-tipos button")) {
+    b.setAttribute("aria-pressed", String(b.dataset.tipo === tipoNovo));
+  }
+  document.getElementById("legenda").hidden = story; // story não tem legenda
+  document.getElementById("contador-legenda").hidden = story;
+  document.getElementById("btn-compartilhar").textContent = textoBotaoPostar();
+  document.getElementById("modal-publicar").querySelector(".modal-box").classList.toggle("de-story", story);
   document.getElementById("publicar-escolher").hidden = temFoto || cameraAberta;
   document.getElementById("publicar-camera").hidden = temFoto || !cameraAberta;
   document.getElementById("publicar-legenda").hidden = !temFoto;
@@ -1698,8 +1980,19 @@ function mostrarPassoPublicar() {
   const quem = document.getElementById("publicar-quem");
   quem.replaceChildren(criarAvatar({ ...meuPerfil(), uid: meuUid }, 28), el("b", null, meuPerfil()?.username || ""));
   atualizarContadorLegenda();
-  if (temFoto) document.getElementById("legenda").focus();
+  if (temFoto) document.getElementById(story ? "btn-compartilhar" : "legenda").focus();
 }
+
+function textoBotaoPostar() {
+  return tipoNovo === "story" ? "Postar no story" : "Postar";
+}
+
+document.getElementById("publicar-tipos").addEventListener("click", (e) => {
+  const tipo = e.target.closest("button")?.dataset.tipo;
+  if (!tipo) return;
+  tipoNovo = tipo;
+  mostrarPassoPublicar();
+});
 
 // fechar no X: com foto escolhida, pergunta antes de descartar
 function fecharNovaPublicacao(semPerguntar = false) {
@@ -1707,7 +2000,7 @@ function fecharNovaPublicacao(semPerguntar = false) {
   if (!modal.classList.contains("aberto")) return;
   if (fotoNova && !semPerguntar && !publicando) {
     abrirOpcoes({
-      titulo: "Descartar publicação?",
+      titulo: tipoNovo === "story" ? "Descartar story?" : "Descartar publicação?",
       texto: "Se você sair, as edições não serão salvas.",
       itens: [{ rotulo: "Descartar", perigo: true, acao: () => fecharNovaPublicacao(true) }]
     });
@@ -1737,9 +2030,11 @@ async function usarFotoNova(arquivo) {
     return;
   }
   const escolher = document.getElementById("publicar-escolher");
+  const tipo = tipoNovo;
   escolher.classList.add("processando");
   try {
-    fotoNova = await reduzirImagem(arquivo);
+    fotoNova = await reduzirImagem(arquivo, { inteira: tipo === "story" });
+    tipoNovo = tipo; // se trocou de aba enquanto a foto abria, vale a de quando escolheu
     document.getElementById("previa-img").src = fotoNova;
     mostrarPassoPublicar();
   } catch (erro) {
@@ -1754,19 +2049,24 @@ async function compartilhar() {
   if (!fotoNova || publicando) return;
   const legenda = document.getElementById("legenda").value.trim().slice(0, LIMITE_LEGENDA);
   const botao = document.getElementById("btn-compartilhar");
+  const story = tipoNovo === "story";
   publicando = true;
   botao.disabled = true;
   botao.textContent = "Postando…";
   try {
-    await addDoc(collection(db, COL_POSTS), {
-      uid: meuUid,
-      legenda,
-      imagem: fotoNova,
-      data: serverTimestamp(),
-      curtidoPor: []
-    });
+    if (story) {
+      await addDoc(collection(db, COL_STORIES), { uid: meuUid, imagem: fotoNova, data: serverTimestamp() });
+    } else {
+      await addDoc(collection(db, COL_POSTS), {
+        uid: meuUid,
+        legenda,
+        imagem: fotoNova,
+        data: serverTimestamp(),
+        curtidoPor: []
+      });
+    }
     fecharNovaPublicacao(true);
-    mostrarConfirmacao("Publicação compartilhada");
+    mostrarConfirmacao(story ? "Story compartilhado" : "Publicação compartilhada");
     if (rotaAtual().tela !== "feed") location.hash = "#/";
     window.scrollTo(0, 0);
   } catch (e) {
@@ -1775,7 +2075,7 @@ async function compartilhar() {
   } finally {
     publicando = false;
     botao.disabled = false;
-    botao.textContent = "Postar";
+    botao.textContent = textoBotaoPostar();
   }
 }
 
@@ -1967,16 +2267,20 @@ function mensagemErroImagem(arquivo) {
 // Sem o Firebase Storage (exige o plano pago Blaze), a foto vai dentro do próprio
 // post: no máximo 1080px de largura, em JPEG de até uns 400 mil caracteres.
 // Como no Instagram, fotos muito altas são cortadas em 4:5 e muito largas em 1,91:1.
+// Nos stories a foto vai inteira, sem corte, com até 1920px de altura.
 const LADO_MAXIMO_IMAGEM = 1080;
+const ALTURA_MAXIMA_IMAGEM = 1920;
 const TAMANHO_MAXIMO_IMAGEM = 400000; // as regras aceitam até 500 mil
 
-async function reduzirImagem(arquivo) {
+async function reduzirImagem(arquivo, { inteira = false } = {}) {
   const imagem = await abrirImagem(arquivo);
   try {
     let { largura: w, altura: h } = imagem;
     let sx = 0, sy = 0;
     const proporcao = w / h;
-    if (proporcao < 4 / 5) {
+    if (inteira) {
+      // sem corte
+    } else if (proporcao < 4 / 5) {
       const novaAltura = w * 5 / 4;
       sy = (h - novaAltura) / 2;
       h = novaAltura;
@@ -1985,7 +2289,7 @@ async function reduzirImagem(arquivo) {
       sx = (w - novaLargura) / 2;
       w = novaLargura;
     }
-    let escala = Math.min(1, LADO_MAXIMO_IMAGEM / w);
+    let escala = Math.min(1, LADO_MAXIMO_IMAGEM / w, ALTURA_MAXIMA_IMAGEM / h);
     // tenta qualidades menores e, se não bastar, diminui o tamanho
     for (let tentativa = 0; tentativa < 4; tentativa++) {
       const canvas = document.createElement("canvas");
