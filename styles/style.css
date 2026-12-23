@@ -1714,12 +1714,22 @@ body:not(.iniciando):not(.logado) #pagina-login {
   gap: 6px;
   height: 46px;
   padding: 0 40px;
+  position: relative;
   margin-bottom: -1px;
-  border-bottom: 1px solid var(--texto);
   font-size: 22px;
   font-weight: 600;
   letter-spacing: 1px;
   text-transform: uppercase;
+}
+
+/* linha da aba escolhida; o app.js a desliza de uma aba para a outra */
+.perfil-aba.ativa::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 1px;
+  background: var(--texto);
+  transform-origin: left;
 }
 
 /* números do perfil que abrem a lista de seguidores e seguindo */
@@ -3107,7 +3117,6 @@ body.sem-perfil .conteudo {
 /* ══════════════════ ABAS DO PERFIL ══════════════════ */
 .perfil-aba:not(.ativa) {
   color: var(--texto-2);
-  border-bottom-color: transparent;
 }
 
 .grade-reels {

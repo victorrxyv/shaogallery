@@ -39,7 +39,7 @@ import {
 // avisa na tela em vez de ficar parado no logo
 async function lerChave() {
   try {
-    return (await import("./config.js?v=20261223z")).FIREBASE_API_KEY;
+    return (await import("./config.js?v=20261223za")).FIREBASE_API_KEY;
   } catch (erro) {
     console.error("Não foi possível carregar scripts/config.js:", erro);
     const tela = document.getElementById("tela-inicial");
@@ -613,6 +613,7 @@ function pararDados() {
   imagens.clear();
   animacoes.clear();
   document.getElementById("conteudo").replaceChildren();
+  document.getElementById("conteudo").style.minHeight = "";
 }
 
 function erroDeLeitura(erro) {
@@ -645,8 +646,41 @@ let rotaAnterior = rotaAtual();
 let postVeioDaPesquisa = false; // decide quais posts (ou reels) aparecem em volta do que foi aberto
 let postPosicionado = null; // post em que a tela já foi posicionada
 
+// Publicações ↔ Reels do mesmo perfil: só o conteúdo de baixo muda. A página fica onde está,
+// o cabeçalho é o mesmo e a linha desliza até a aba escolhida
+function trocarAbaDoPerfil() {
+  const conteudo = document.getElementById("conteudo");
+  const rolagem = window.scrollY;
+  const cabecalho = conteudo.querySelector(".perfil-cab");
+  const antes = conteudo.querySelector(".perfil-aba.ativa")?.getBoundingClientRect();
+  const comFoco = !!document.activeElement?.closest(".perfil-aba");
+  // uma aba com pouca coisa encurtaria a página e puxaria a tela para cima
+  conteudo.style.minHeight = rolagem ? rolagem + window.innerHeight + "px" : "";
+  render();
+  if (cabecalho) conteudo.querySelector(".perfil-cab")?.replaceWith(cabecalho);
+  window.scrollTo(0, rolagem);
+
+  const ativa = conteudo.querySelector(".perfil-aba.ativa");
+  if (!ativa) return;
+  if (comFoco) ativa.focus({ preventScroll: true });
+  if (!antes || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const depois = ativa.getBoundingClientRect();
+  ativa.animate([
+    { transform: `translateX(${antes.left - depois.left}px) scaleX(${antes.width / depois.width})` },
+    { transform: "none" }
+  ], { duration: 220, easing: "ease-out", pseudoElement: "::after" });
+}
+
 window.addEventListener("hashchange", () => {
   const rota = rotaAtual();
+  // o data-tela confirma que o perfil está mesmo na tela (sair da conta limpa a rota sem passar por aqui)
+  if (rota.tela === "perfil" && rotaAnterior.tela === "perfil" && rota.id === rotaAnterior.id
+      && document.getElementById("conteudo").dataset.tela === "perfil") {
+    trocarAbaDoPerfil();
+    rotaAnterior = rota;
+    return;
+  }
+  document.getElementById("conteudo").style.minHeight = "";
   const abriuUm = rota.tela === "post" || (rota.tela === "reels" && rota.id);
   if (abriuUm && rotaAnterior.tela !== rota.tela) postVeioDaPesquisa = rotaAnterior.tela === "buscar";
   window.scrollTo(0, 0);
