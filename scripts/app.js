@@ -35,7 +35,7 @@ import {
 // avisa na tela em vez de ficar parado no logo
 async function lerChave() {
   try {
-    return (await import("./config.js?v=20261223c")).FIREBASE_API_KEY;
+    return (await import("./config.js?v=20261223d")).FIREBASE_API_KEY;
   } catch (erro) {
     console.error("Não foi possível carregar scripts/config.js:", erro);
     const tela = document.getElementById("tela-inicial");
@@ -923,12 +923,14 @@ function renderPaginaPost(conteudo, id) {
   conteudo.replaceChildren(barra, coluna);
 }
 
+function voltarTela() {
+  if (history.length > 1) history.back();
+  else location.hash = "#/";
+}
+
 function criarBarraVoltar(titulo, acima) {
   const barra = el("div", "barra-voltar");
-  barra.append(botaoIcone("fa-solid fa-chevron-left", "Voltar", () => {
-    if (history.length > 1) history.back();
-    else location.hash = "#/";
-  }, "btn-acao"));
+  barra.append(botaoIcone("fa-solid fa-chevron-left", "Voltar", voltarTela, "btn-acao"));
   const h2 = el("h2");
   if (acima) h2.append(el("span", "barra-acima", acima));
   h2.append(titulo);
@@ -1070,7 +1072,11 @@ function atualizarTopo(rota) {
   titulo.hidden = !perfil;
   document.querySelector(".topo-logo").hidden = !!perfil;
   document.getElementById("topo-menu").hidden = !perfil || rota.id !== meuUid;
+  // o meu perfil é uma aba do menu, então só o das outras pessoas tem a setinha
+  document.getElementById("topo-voltar").hidden = !perfil || rota.id === meuUid;
 }
+
+document.getElementById("topo-voltar").addEventListener("click", voltarTela);
 
 document.getElementById("topo-menu").addEventListener("click", () => {
   abrirOpcoes({

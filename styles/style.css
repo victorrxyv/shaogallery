@@ -399,7 +399,13 @@ body:not(.iniciando):not(.logado) #pagina-login {
   align-items: center;
 }
 
+.topo-voltar {
+  margin-left: -12px;
+  flex-shrink: 0;
+}
+
 .topo-titulo {
+  flex: 1;
   font-size: 20px;
   font-weight: 700;
   min-width: 0;
