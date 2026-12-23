@@ -6,20 +6,20 @@
   <meta name="theme-color" content="#000000">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.6.0/css/all.min.css" integrity="sha512-Kc323vGBEqzTmouAECnVceyQqyqdsSiqLQISBL29aUW4U/M7pSPA/gEUZQqv1cwx4OnYxTxve5UMg5GT6L4JJg==" crossorigin="anonymous" referrerpolicy="no-referrer"/>
   <!-- ?v= muda a cada versão publicada, para o navegador não juntar página nova com código antigo do cache -->
-  <link rel="stylesheet" href="styles/style.css?v=20261223q">
+  <link rel="stylesheet" href="styles/style.css?v=20261223r">
   <title>Shaogallery</title>
 </head>
 <body class="iniciando">
 
   <!-- aparece enquanto o Firebase descobre se a pessoa já está logada -->
   <div id="tela-inicial" aria-hidden="true">
-    <img src="img/logo.png" alt="">
+    <img src="img/logo.png?v=20261223r" alt="">
   </div>
 
   <!-- ══════════════════ LOGIN / CADASTRO ══════════════════ -->
   <main id="pagina-login">
     <header class="login-topo">
-      <h1 class="login-logo"><img src="img/logo.png" alt="Shaogallery"></h1>
+      <h1 class="login-logo"><img src="img/logo.png?v=20261223r" alt="Shaogallery"></h1>
       <!-- só no computador, ao lado do cartão -->
       <div class="login-vitrine">
         <p class="login-frase">Veja momentos do dia a dia dos seus <span>amigos próximos</span>.</p>
@@ -204,7 +204,7 @@
       <button type="button" class="topo-botao topo-criar" id="topo-criar" data-acao="nova-publicacao" aria-label="Criar">
         <i class="fa-solid fa-plus" aria-hidden="true"></i>
       </button>
-      <a href="#/" class="topo-logo" aria-label="Página inicial"><img src="img/logo.png" alt="Shaogallery"></a>
+      <a href="#/" class="topo-logo" aria-label="Página inicial"><img src="img/logo.png?v=20261223r" alt="Shaogallery"></a>
       <!-- no perfil, o topo mostra o @ da pessoa no lugar do logo, como no Instagram -->
       <button type="button" class="topo-botao topo-voltar" id="topo-voltar" aria-label="Voltar" hidden>
         <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
@@ -224,7 +224,7 @@
     <!-- menu: embaixo no celular, na lateral no computador -->
     <nav class="menu" aria-label="Menu principal">
       <a href="#/" class="menu-logo" aria-label="Página inicial">
-        <img src="img/logo.png" alt="Shaogallery" class="menu-logo-img">
+        <img src="img/logo.png?v=20261223r" alt="Shaogallery" class="menu-logo-img">
         <i class="fa-solid fa-camera-retro menu-logo-icone" aria-hidden="true"></i>
       </a>
       <a href="#/" class="menu-item" data-rota="feed">
@@ -419,6 +419,6 @@
   <!-- aviso rápido, ex.: "Link copiado" -->
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="scripts/app.js?v=20261223q"></script>
+  <script type="module" src="scripts/app.js?v=20261223r"></script>
 </body>
 </html>
