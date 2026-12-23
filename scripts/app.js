@@ -6,6 +6,7 @@ import {
   connectAuthEmulator,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
+  sendPasswordResetEmail,
   signOut,
   onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-auth.js";
@@ -38,7 +39,7 @@ import {
 // avisa na tela em vez de ficar parado no logo
 async function lerChave() {
   try {
-    return (await import("./config.js?v=20261223g")).FIREBASE_API_KEY;
+    return (await import("./config.js?v=20261223h")).FIREBASE_API_KEY;
   } catch (erro) {
     console.error("Não foi possível carregar scripts/config.js:", erro);
     const tela = document.getElementById("tela-inicial");
@@ -244,10 +245,14 @@ function definirModo(modo) {
   modoAtual = modo;
   const cadastro = modo === "cadastro";
   document.getElementById("campos-cadastro").hidden = !cadastro;
-  document.getElementById("login-sub").hidden = !cadastro;
-  document.getElementById("btn-acao").textContent = cadastro ? "Cadastre-se" : "Entrar";
-  document.getElementById("texto-alternar").textContent = cadastro ? "Tem uma conta?" : "Não tem uma conta?";
-  document.getElementById("link-alternar").textContent = cadastro ? "Conecte-se" : "Cadastre-se";
+  document.getElementById("login-titulo").textContent = cadastro ? "Crie sua conta" : "Entre na sua conta";
+  document.getElementById("login-sub").textContent = cadastro
+    ? "Cadastre-se para postar e seguir seus amigos" : "Veja as fotos e os vídeos dos seus amigos";
+  document.getElementById("btn-acao").textContent = cadastro ? "Criar conta" : "Entrar";
+  document.getElementById("btn-esqueci").hidden = cadastro;
+  for (const aba of document.querySelectorAll(".login-abas button")) {
+    aba.setAttribute("aria-selected", String(aba.dataset.modo === modo));
+  }
   // o navegador sugere uma senha nova no cadastro e a salva no login
   document.getElementById("senha").autocomplete = cadastro ? "new-password" : "current-password";
   mostrarErroLogin("");
@@ -268,12 +273,12 @@ function atualizarBotaoLogin() {
   const c = camposDoLogin();
   const ok = c.email && c.senha.length >= 1 && (modoAtual === "login" || c.username);
   document.getElementById("btn-acao").disabled = !ok;
-  document.getElementById("btn-ver-senha").hidden = !c.senha;
 }
 
-function mostrarErroLogin(texto) {
+function mostrarErroLogin(texto, certo = false) {
   const erro = document.getElementById("login-erro");
   erro.textContent = texto;
+  erro.classList.toggle("certo", certo);
   erro.hidden = !texto;
 }
 
@@ -284,7 +289,7 @@ function mensagemDeErroAuth(e) {
     "auth/wrong-password": "Email ou senha incorretos. Confira e tente de novo.",
     "auth/user-not-found": "Email ou senha incorretos. Confira e tente de novo.",
     "auth/invalid-email": "Esse email não é válido.",
-    "auth/email-already-in-use": "Esse email já tem uma conta. Toque em Conecte-se.",
+    "auth/email-already-in-use": "Esse email já tem uma conta. Toque em Entrar.",
     "auth/weak-password": "A senha precisa ter pelo menos 6 caracteres.",
     "auth/missing-password": "Digite a senha.",
     "auth/too-many-requests": "Muitas tentativas seguidas. Espere um pouco e tente de novo.",
@@ -368,15 +373,42 @@ async function sair() {
 
 document.getElementById("form-login").addEventListener("submit", entrarOuCadastrar);
 document.getElementById("form-login").addEventListener("input", atualizarBotaoLogin);
-document.getElementById("link-alternar").addEventListener("click", (e) => {
-  e.preventDefault();
-  definirModo(modoAtual === "cadastro" ? "login" : "cadastro");
+document.querySelector(".login-abas").addEventListener("click", (e) => {
+  const modo = e.target.closest("button")?.dataset.modo;
+  if (modo && modo !== modoAtual && !cadastroEmAndamento) definirModo(modo);
+});
+
+// O Firebase manda um email com o link para criar outra senha
+document.getElementById("btn-esqueci").addEventListener("click", async () => {
+  const { email } = camposDoLogin();
+  if (!email) {
+    mostrarErroLogin("Digite seu email acima e toque de novo em Esqueci a senha.");
+    document.getElementById("email").focus();
+    return;
+  }
+  const botao = document.getElementById("btn-esqueci");
+  botao.disabled = true;
+  mostrarErroLogin("");
+  try {
+    auth.languageCode = "pt-BR";
+    await sendPasswordResetEmail(auth, email).catch((e) => {
+      if (e?.code !== "auth/user-not-found") throw e; // não revela quem tem conta
+    });
+    mostrarErroLogin("Se esse email tiver uma conta, o link para criar uma nova senha chega em alguns minutos. Olhe também o spam.", true);
+  } catch (e) {
+    console.error("Erro ao pedir nova senha:", e);
+    mostrarErroLogin(mensagemDeErroAuth(e));
+  } finally {
+    botao.disabled = false;
+  }
 });
 document.getElementById("btn-ver-senha").addEventListener("click", () => {
   const senha = document.getElementById("senha");
   const mostrar = senha.type === "password";
   senha.type = mostrar ? "text" : "password";
-  document.getElementById("btn-ver-senha").textContent = mostrar ? "Ocultar" : "Mostrar";
+  const botao = document.getElementById("btn-ver-senha");
+  botao.setAttribute("aria-label", mostrar ? "Ocultar senha" : "Mostrar senha");
+  botao.firstElementChild.className = "fa-regular " + (mostrar ? "fa-eye-slash" : "fa-eye");
 });
 
 // ── Observa o estado de autenticação ──

@@ -225,120 +225,213 @@ body:not(.iniciando):not(.logado) #pagina-login {
 }
 
 /* ══════════════════ LOGIN / CADASTRO ══════════════════ */
+/* fundo colorido com o logo em cima e a folha arredondada embaixo */
 #pagina-login {
+  --folha: #121212;
+  --destaque: #ff5c9a;
   min-height: 100vh;
+  min-height: 100dvh;
+  flex-direction: column;
+  background:
+    radial-gradient(ellipse 70% 320px at 12% 0, #4f5bd5, transparent),
+    radial-gradient(ellipse 70% 300px at 95% 40px, #fa7e1e, transparent),
+    linear-gradient(160deg, #962fbf, #d62976 60%, #b3303f);
+}
+
+.login-topo {
+  display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px 0;
-}
-
-.login-coluna {
-  width: 350px;
-  max-width: 100%;
-}
-
-.login-card {
-  border: 1px solid var(--borda-forte);
-  padding: 10px 40px 24px;
-  text-align: center;
+  height: calc(150px + var(--seguro-topo));
+  padding: var(--seguro-topo) 24px 12px;
+  flex-shrink: 0;
 }
 
 .login-logo img {
+  display: block;
   width: 210px;
   max-width: 100%;
-  margin: 28px auto 24px;
+  filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.35));
+}
+
+.login-folha {
+  flex: 1;
+  width: 100%;
+  background: var(--folha);
+  border-radius: 28px 28px 0 0;
+  overflow: hidden;
+  box-shadow: 0 -6px 30px rgba(0, 0, 0, 0.3);
+}
+
+.login-abas {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 24px 0;
+  border-bottom: 1px solid var(--borda-forte);
+}
+
+.login-abas button {
+  flex: 1;
+  max-width: 170px;
+  height: 46px;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  border-radius: 12px 12px 0 0;
+  color: var(--texto-2);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  transition: background-color 0.2s, color 0.2s;
+}
+
+.login-abas button[aria-selected="true"] {
+  background: rgba(255, 92, 154, 0.12);
+  border-bottom-color: var(--destaque);
+  color: var(--texto);
+}
+
+.login-abas button[aria-selected="true"]::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 10px;
+  border-radius: 50%;
+  background: #feda75;
+  vertical-align: 2px;
+}
+
+.login-corpo {
+  max-width: 440px;
+  margin: 0 auto;
+  padding: 32px 24px calc(32px + env(safe-area-inset-bottom));
+  text-align: center;
+}
+
+.login-desenho {
   display: block;
+  width: 150px;
+  margin: 0 auto 24px;
+  filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.5));
+}
+
+.login-titulo {
+  font-size: 21px;
+  line-height: 28px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
 }
 
 .login-sub {
+  margin: 4px 0 24px;
   color: var(--texto-2);
-  font-weight: 600;
-  font-size: 16px;
-  line-height: 20px;
-  margin: -8px 0 18px;
+  font-size: 15px;
+  line-height: 21px;
 }
 
 .login-form {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  text-align: left;
 }
 
-#campos-cadastro {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-/* campo com a etiqueta dentro, que sobe quando há texto */
-.campo-flutuante {
-  position: relative;
-  background: var(--fundo-2);
-  border: 1px solid var(--borda-forte);
-  border-radius: 3px;
-}
-
-.campo-flutuante:focus-within {
-  border-color: #737373;
-}
-
-.campo-flutuante input {
-  width: 100%;
-  height: 38px;
-  background: transparent;
-  border: none;
-  outline: none;
-  padding: 9px 8px 7px;
-  font-size: 16px;
-}
-
-.campo-flutuante.com-botao input {
-  padding-right: 72px;
-}
-
-.campo-flutuante label {
-  position: absolute;
-  left: 9px;
-  top: 50%;
-  transform: translateY(-50%);
-  color: var(--texto-2);
-  font-size: 12px;
-  pointer-events: none;
-  transition: transform 0.1s ease-out, top 0.1s ease-out, font-size 0.1s;
-}
-
-.campo-flutuante input:not(:placeholder-shown) {
-  padding: 14px 8px 2px;
-  font-size: 12px;
-}
-
-@media (pointer: coarse) {
-  .campo-flutuante input,
-  .campo-flutuante input:not(:placeholder-shown),
-  .form-comentario input {
-    font-size: 16px;
-  }
-}
-
-.campo-flutuante input:not(:placeholder-shown) + label {
-  top: 10px;
-  font-size: 10px;
-}
-
-.btn-ver-senha {
-  position: absolute;
-  right: 8px;
-  top: 50%;
-  transform: translateY(-50%);
+.login-rotulo {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 14px;
   font-weight: 600;
 }
 
-.btn-ver-senha:hover {
+.login-campo {
+  display: flex;
+  align-items: center;
+  height: 56px;
+  margin-bottom: 18px;
+  padding-left: 18px;
+  background: #1e1e1e;
+  border: 1px solid var(--borda-forte);
+  border-radius: 14px;
+  transition: border-color 0.15s;
+}
+
+.login-campo:focus-within {
+  border-color: var(--destaque);
+}
+
+.login-campo > i {
+  width: 20px;
+  text-align: center;
+  font-size: 17px;
   color: var(--texto-2);
 }
 
-.login-form .btn-azul {
-  margin-top: 10px;
+.login-campo input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 14px;
+  background: transparent;
+  border: none;
+  outline: none;
+  font-size: 16px; /* menor que isso, o iPhone dá zoom ao tocar */
+}
+
+.login-campo input::placeholder {
+  color: #8a8a8a;
+}
+
+/* o navegador pinta de azul o campo que ele preenche */
+.login-campo input:-webkit-autofill {
+  -webkit-text-fill-color: var(--texto);
+  box-shadow: inset 0 0 0 100px #1e1e1e;
+}
+
+.btn-ver-senha {
+  width: 52px;
+  height: 100%;
+  flex-shrink: 0;
+  font-size: 18px;
+  color: var(--texto-2);
+}
+
+.login-entrar,
+.login-esqueci {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  height: 56px;
+  border-radius: 14px;
+  font-size: 16px;
+  font-weight: 700;
+  transition: opacity 0.15s, background-color 0.15s;
+}
+
+.login-entrar {
+  margin-top: 6px;
+  background: linear-gradient(120deg, #d62976, #962fbf);
+  color: #fff;
+}
+
+.login-entrar:hover:not(:disabled) {
+  opacity: 0.9;
+}
+
+.login-entrar:disabled {
+  opacity: 0.5;
+}
+
+.login-esqueci {
+  margin-top: 12px;
+  border: 1px solid var(--borda-forte);
+  color: var(--texto-2);
+  font-weight: 600;
+}
+
+.login-esqueci:hover {
+  background: #1e1e1e;
 }
 
 .login-erro {
@@ -349,22 +442,34 @@ body:not(.iniciando):not(.logado) #pagina-login {
   text-align: center;
 }
 
-.login-trocar {
-  margin-top: 10px;
-  padding: 22px;
+.login-form .login-erro {
+  margin: 0 0 14px;
 }
 
-.login-trocar a {
-  color: var(--azul);
-  font-weight: 600;
+.login-erro.certo {
+  color: #58c322;
 }
 
-@media (max-width: 450px) {
-  .login-card {
-    border: none;
+@media (pointer: coarse) {
+  .form-comentario input {
+    font-size: 16px;
   }
-  .login-trocar {
-    margin-top: 0;
+}
+
+/* computador: a folha vira um cartão no meio da tela */
+@media (min-width: 600px) {
+  #pagina-login {
+    align-items: center;
+    justify-content: center;
+    padding-bottom: 20px;
+  }
+  .login-topo {
+    height: 130px;
+  }
+  .login-folha {
+    flex: none;
+    width: 460px;
+    border-radius: 28px;
   }
 }
 
@@ -2531,10 +2636,6 @@ body:not(.iniciando):not(.logado) #pagina-login {
   }
   .opcoes-topo {
     padding: 24px 20px 12px;
-  }
-  .login-card {
-    padding-left: 24px;
-    padding-right: 24px;
   }
 }
 
