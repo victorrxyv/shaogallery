@@ -38,7 +38,7 @@ import {
 // avisa na tela em vez de ficar parado no logo
 async function lerChave() {
   try {
-    return (await import("./config.js?v=20261223n")).FIREBASE_API_KEY;
+    return (await import("./config.js?v=20261223o")).FIREBASE_API_KEY;
   } catch (erro) {
     console.error("Não foi possível carregar scripts/config.js:", erro);
     const tela = document.getElementById("tela-inicial");
@@ -483,6 +483,7 @@ function pararDados() {
   reels = [];
   carregouReels = false;
   esquecerVideos();
+  esquecerSugestoes();
   carregou = { perfis: false, posts: false, comentarios: false };
   erroAoCarregar = false;
   rascunhos.clear();
@@ -500,7 +501,7 @@ function erroDeLeitura(erro) {
 }
 
 // ══════════════════ ROTAS ══════════════════
-// #/ (feed), #/buscar, #/reels, #/r/<id do reel>, #/p/<id do post>, #/u/<uid> (e /reels) e
+// #/ (feed), #/buscar, #/pessoas, #/reels, #/r/<id do reel>, #/p/<id do post>, #/u/<uid> (e /reels) e
 // #/u/<uid>/seguidores (ou /seguindo)
 function rotaAtual() {
   const [, tela, id, aba] = location.hash.split("/");
@@ -512,6 +513,7 @@ function rotaAtual() {
   if (tela === "reels") return { tela: "reels" };
   if (tela === "p" && id) return { tela: "post", id: decodeURIComponent(id) };
   if (tela === "buscar") return { tela: "buscar" };
+  if (tela === "pessoas") return { tela: "pessoas" };
   if (tela === "notificacoes") return { tela: "notificacoes" };
   return { tela: "feed" };
 }
@@ -526,6 +528,7 @@ window.addEventListener("hashchange", () => {
   if (abriuUm && rotaAnterior.tela !== rota.tela) postVeioDaPesquisa = rotaAnterior.tela === "buscar";
   window.scrollTo(0, 0);
   postPosicionado = null; // a página do post rola sozinha até o post aberto
+  esquecerSugestoes();
   render();
   animarTroca(rotaAnterior, rota);
   rotaAnterior = rota;
@@ -536,7 +539,7 @@ window.addEventListener("hashchange", () => {
 function profundidade(rota) {
   if (rota.tela === "conexoes") return 2;
   if (rota.tela === "post" || (rota.tela === "reels" && rota.id)) return 3;
-  if (rota.tela === "notificacoes" || (rota.tela === "perfil" && rota.id !== meuUid)) return 1;
+  if (rota.tela === "notificacoes" || rota.tela === "pessoas" || (rota.tela === "perfil" && rota.id !== meuUid)) return 1;
   return 0;
 }
 
@@ -597,6 +600,7 @@ function render() {
   else if (rota.tela === "notificacoes") renderNotificacoes(conteudo);
   else if (rota.tela === "post") renderPaginaPost(conteudo, rota.id);
   else if (rota.tela === "buscar") renderBusca(conteudo);
+  else if (rota.tela === "pessoas") renderPessoas(conteudo);
   else if (rota.tela === "reels") renderReels(conteudo, rota.id);
   else renderFeed(conteudo);
   devolverFoco(foco);
@@ -618,39 +622,157 @@ function atualizarMenu() {
 }
 
 // ══════════════════ FEED ══════════════════
+// Só quem eu sigo + os meus. Enquanto não há nada de quem sigo, "Encontrar pessoas" fica no topo
 function renderFeed(conteudo) {
   const seguindo = new Set(meuPerfil()?.seguindo || []);
   const coluna = el("div", "coluna-feed");
   coluna.append(criarBarraPerfis(seguindo));
 
-  // quem eu sigo + os meus; sem ninguém seguido (ou nada postado ainda), mostra tudo
-  const meus = posts.filter(p => p.uid === meuUid || seguindo.has(p.uid));
-  const temSeguidos = meus.some(p => p.uid !== meuUid);
-  const lista = temSeguidos ? meus : posts;
+  const lista = posts.filter(p => p.uid === meuUid || seguindo.has(p.uid));
+  const temSeguidos = lista.some(p => p.uid !== meuUid);
+  // depois de tocar em Seguir, as sugestões não saem do lugar até trocar de tela
+  if (!temSeguidos) sugestoesNoTopo = true;
+  const sugestoes = criarSugestoes();
 
-  if (lista.length === 0) {
-    coluna.append(aviso("fa-solid fa-camera", "Nenhuma publicação ainda",
-      "Quando alguém compartilhar fotos, elas aparecem aqui. Que tal ser o primeiro?"));
-    const btn = botaoTexto("Compartilhar a primeira foto", "btn-azul", abrirNovaPublicacao);
-    btn.classList.add("vazio-botao");
-    coluna.append(btn);
-  } else {
+  if (sugestoesNoTopo) {
     if (!temSeguidos) {
-      coluna.append(el("p", "feed-aviso", seguindo.size
-        ? "Quem você segue ainda não publicou. Veja as publicações mais recentes:"
-        : "Siga pessoas para ver as fotos delas aqui. Por enquanto, veja as mais recentes:"));
+      const algum = [...seguindo].some(uid => perfis.has(uid));
+      coluna.append(aviso("fa-solid fa-user-group", algum ? "Nada novo por enquanto" : "Boas-vindas ao Shaogallery",
+        algum ? "Quem você segue ainda não publicou fotos." : "Siga pessoas para ver as fotos e os stories delas aqui."));
     }
-    for (const p of lista) coluna.append(criarCardPost(p));
-    if (temSeguidos) {
-      coluna.append(aviso("fa-regular fa-circle-check", "Você já viu tudo",
-        "Você já viu todas as publicações de quem você segue."));
+    if (sugestoes) coluna.append(sugestoes);
+  }
+  for (const p of lista) coluna.append(criarCardPost(p));
+  if (temSeguidos) {
+    coluna.append(aviso("fa-regular fa-circle-check", "Você já viu tudo",
+      "Você já viu todas as publicações de quem você segue."));
+    if (sugestoes && !sugestoesNoTopo) coluna.append(sugestoes);
+  }
+  conteudo.replaceChildren(coluna);
+  const fileira = coluna.querySelector(".pessoas-fileira");
+  if (fileira) fileira.scrollLeft = rolagemSugestoes;
+}
+
+// ══════════════════ ENCONTRAR PESSOAS ══════════════════
+const LIMITE_SUGESTOES = 15;
+let sugestoesNoTopo = false;
+let sugeridos = [];        // ordem fixa durante a visita à tela: quem acabei de seguir continua ali, como "Seguindo"
+let rolagemSugestoes = 0;
+
+function esquecerSugestoes() {
+  sugestoesNoTopo = false;
+  sugeridos = [];
+  rolagemSugestoes = 0;
+}
+
+// Quem foi fechado no X fica anotado só neste aparelho; continua aparecendo em "Ver tudo"
+const chaveDispensados = () => "shaogallery_dispensados_" + meuUid;
+
+function lerDispensados() {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(chaveDispensados())) || []);
+  } catch {
+    return new Set();
+  }
+}
+
+function dispensarSugestao(uid) {
+  try {
+    localStorage.setItem(chaveDispensados(), JSON.stringify([...lerDispensados().add(uid)]));
+  } catch { /* sem localStorage: some só nesta visita */ }
+  sugeridos = sugeridos.filter(s => s.uid !== uid);
+  render();
+}
+
+// Primeiro quem tem mais gente em comum, depois quem me segue e quem tem mais seguidores
+function atualizarSugeridos({ comDispensados = false } = {}) {
+  const sigo = new Set(meuPerfil()?.seguindo || []);
+  const dispensados = comDispensados ? new Set() : lerDispensados();
+  const jaEstao = new Set(sugeridos.map(s => s.uid));
+  const novos = [];
+  for (const [uid, perfil] of perfis) {
+    if (uid === meuUid || !perfil.username || sigo.has(uid) || jaEstao.has(uid) || dispensados.has(uid)) continue;
+    const seguidores = seguidoresDe(uid);
+    novos.push({
+      uid,
+      comum: seguidores.filter(x => sigo.has(x)).length,
+      meSegue: (perfil.seguindo || []).includes(meuUid),
+      seguidores: seguidores.length
+    });
+  }
+  novos.sort((a, b) => b.comum - a.comum || b.meSegue - a.meSegue || b.seguidores - a.seguidores
+    || perfis.get(a.uid).username.localeCompare(perfis.get(b.uid).username));
+  sugeridos = [...sugeridos.filter(s => perfis.has(s.uid)), ...novos];
+  return sugeridos;
+}
+
+function detalheSugestao(s) {
+  if (s.comum) return numero(s.comum) + " em comum";
+  if (s.meSegue) return "Segue você";
+  return plural(s.seguidores, "seguidor", "seguidores");
+}
+
+function botaoSeguirSugestao(uid, classe) {
+  const sigo = (meuPerfil()?.seguindo || []).includes(uid);
+  const botao = botaoTexto(sigo ? "Seguindo" : "Seguir", (sigo ? "btn-cinza " : "btn-azul ") + classe, () => alternarSeguir(uid));
+  botao.setAttribute("aria-label", (sigo ? "Deixar de seguir " : "Seguir ") + autorDe(uid).username);
+  return botao;
+}
+
+function criarSugestoes() {
+  const lista = atualizarSugeridos().slice(0, LIMITE_SUGESTOES);
+  if (!lista.length) return null;
+  const secao = el("section", "pessoas");
+  secao.setAttribute("aria-label", "Encontrar pessoas");
+  const cab = el("header", "pessoas-cab");
+  const verTudo = el("a", "link-azul", "Ver tudo");
+  verTudo.href = "#/pessoas";
+  cab.append(el("h2", null, "Encontrar pessoas"), verTudo);
+
+  const fileira = el("ul", "pessoas-fileira");
+  for (const s of lista) {
+    const autor = autorDe(s.uid);
+    const cartao = el("li", "pessoa");
+    const link = el("a", "pessoa-link");
+    link.href = "#/u/" + encodeURIComponent(s.uid);
+    link.append(criarAvatar(autor, 96), el("b", null, autor.nome || autor.username), el("span", null, detalheSugestao(s)));
+    cartao.append(link, botaoSeguirSugestao(s.uid, "btn-largo"),
+      botaoIcone("fa-solid fa-xmark", "Não sugerir " + autor.username, () => dispensarSugestao(s.uid), "btn-acao pessoa-fechar"));
+    fileira.append(cartao);
+  }
+  fileira.addEventListener("scroll", () => { if (fileira.isConnected) rolagemSugestoes = fileira.scrollLeft; }, { passive: true });
+  secao.append(cab, fileira);
+  return secao;
+}
+
+function renderPessoas(conteudo) {
+  const coluna = el("div", "coluna-conexoes");
+  const cab = el("header", "conexoes-cab");
+  cab.append(botaoIcone("fa-solid fa-arrow-left", "Voltar", voltarTela, "btn-acao"), el("h2", null, "Encontrar pessoas"));
+  coluna.append(cab);
+  const lista = atualizarSugeridos({ comDispensados: true });
+  if (!lista.length) {
+    coluna.append(aviso("fa-solid fa-user-group", "Ninguém novo por aqui", "Você já segue todo mundo. Quando alguém criar uma conta, aparece aqui."));
+  } else {
+    const ul = el("ul", "conexoes-lista");
+    for (const s of lista) {
+      const autor = autorDe(s.uid);
+      const li = el("li", "conexao");
+      const link = el("a", "conexao-pessoa");
+      link.href = "#/u/" + encodeURIComponent(s.uid);
+      const textos = el("span", "conexao-textos");
+      textos.append(el("b", null, autor.username), el("span", null, [autor.nome, detalheSugestao(s)].filter(Boolean).join(" • ")));
+      link.append(criarAvatar(autor, 54), textos);
+      li.append(link, botaoSeguirSugestao(s.uid, "conexao-botao"));
+      ul.append(li);
     }
+    coluna.append(ul);
   }
   conteudo.replaceChildren(coluna);
 }
 
-// Stories no topo: você e quem você segue (ou sugestões de perfis quando você ainda não segue
-// ninguém). Quem tem story novo vem primeiro, com o anel colorido; sem story, abre o perfil
+// ══════════════════ STORIES NO TOPO ══════════════════
+// Você e quem você segue. Quem tem story novo vem primeiro, com o anel colorido; sem story, abre o perfil
 function criarBarraPerfis(seguindo) {
   const barra = el("section", "stories");
   barra.setAttribute("aria-label", "Perfis");
@@ -667,12 +789,9 @@ function criarBarraPerfis(seguindo) {
   eu.append(meuAvatar, el("span", "story-nome", "Seu story"));
   barra.append(eu);
 
-  let uids = [...seguindo].filter(uid => perfis.has(uid));
-  const sugestoes = uids.length === 0;
-  if (sugestoes) uids = [...perfis.keys()].filter(uid => uid !== meuUid);
+  const uids = [...seguindo].filter(uid => perfis.has(uid));
   const ordem = (uid) => (!storiesDe(uid).length ? 2 : temStoryNovo(uid) ? 0 : 1);
   uids.sort((a, b) => ordem(a) - ordem(b));
-  if (sugestoes) uids = uids.slice(0, 15);
   const comStory = uids.filter(uid => storiesDe(uid).length);
   for (const uid of uids) {
     const autor = autorDe(uid);

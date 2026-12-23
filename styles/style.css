@@ -891,10 +891,94 @@ body:not(.iniciando):not(.logado) #pagina-login {
   color: var(--texto-2);
 }
 
-.feed-aviso {
-  color: var(--texto-2);
+/* ══════════════════ ENCONTRAR PESSOAS ══════════════════ */
+.pessoas {
+  padding: 12px 0 24px;
+}
+
+.pessoas-cab {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 14px 12px;
+}
+
+.pessoas-cab h2 {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.pessoas-cab a {
+  padding: 6px 0;
+}
+
+.pessoas-fileira {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 0 12px;
+  list-style: none;
+  scrollbar-width: none;
+}
+
+/* com mouse não dá para arrastar: mostra uma barra fina */
+@media (hover: hover) and (pointer: fine) {
+  .pessoas-fileira {
+    scrollbar-width: thin;
+    scrollbar-color: var(--borda-forte) transparent;
+    padding-bottom: 10px;
+  }
+}
+
+.pessoa {
+  position: relative;
+  flex: 0 0 168px;
+  min-width: 0;
+  padding: 14px 12px 12px;
+  border: 1px solid var(--borda);
+  border-radius: 14px;
+  background: var(--fundo-2);
+}
+
+.pessoa-link {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 14px;
   text-align: center;
-  padding: 4px 16px 16px;
+}
+
+.pessoa-link b,
+.pessoa-link span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pessoa-link b {
+  margin-top: 14px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.pessoa-link span {
+  color: var(--texto-2);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.pessoa .btn-largo {
+  padding: 8px 12px;
+}
+
+.pessoa-fechar {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  font-size: 17px;
 }
 
 /* ══════════════════ CARD DO POST ══════════════════ */
