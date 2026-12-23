@@ -35,7 +35,7 @@ import {
 // avisa na tela em vez de ficar parado no logo
 async function lerChave() {
   try {
-    return (await import("./config.js?v=20261223b")).FIREBASE_API_KEY;
+    return (await import("./config.js?v=20261223c")).FIREBASE_API_KEY;
   } catch (erro) {
     console.error("Não foi possível carregar scripts/config.js:", erro);
     const tela = document.getElementById("tela-inicial");
@@ -464,9 +464,11 @@ function rotaAtual() {
 }
 
 let rotaAnterior = rotaAtual();
+let postVeioDaPesquisa = false; // decide o que vem embaixo do post aberto
 
 window.addEventListener("hashchange", () => {
   const rota = rotaAtual();
+  if (rota.tela === "post" && rotaAnterior.tela !== "post") postVeioDaPesquisa = rotaAnterior.tela === "buscar";
   render();
   window.scrollTo(0, 0);
   animarTroca(rotaAnterior, rota);
@@ -896,52 +898,42 @@ function responderComentario(username) {
 // ══════════════════ PÁGINA DE UM POST ══════════════════
 function renderPaginaPost(conteudo, id) {
   const p = posts.find(x => x.id === id);
-  const voltar = criarBarraVoltar("Publicação");
   if (!p) {
-    conteudo.replaceChildren(voltar, aviso("fa-regular fa-face-frown", "Esta publicação não está disponível",
+    conteudo.replaceChildren(criarBarraVoltar("Publicação"), aviso("fa-regular fa-face-frown", "Esta publicação não está disponível",
       "O link pode estar quebrado ou a publicação foi apagada."));
     return;
   }
   const coluna = el("div", "coluna-post");
   coluna.append(criarCardPost(p, { pagina: true }));
 
-  // mais publicações da mesma pessoa
-  const outras = posts.filter(x => x.uid === p.uid && x.id !== p.id).slice(0, 6);
-  if (outras.length) {
-    const titulo = el("p", "mais-de");
-    titulo.append("Mais publicações de ", linkPerfil(p.uid, autorDe(p.uid).username, "nome-forte"));
-    coluna.append(titulo, criarGrade(outras));
+  // embaixo, os próximos posts inteiros, como no app do Instagram:
+  // vindo da Pesquisa, os do Explorar; senão, os da mesma pessoa
+  const lista = postVeioDaPesquisa ? posts : posts.filter(x => x.uid === p.uid);
+  const posicao = lista.indexOf(p);
+  const seguintes = [...lista.slice(posicao + 1), ...lista.slice(0, posicao)];
+  if (seguintes.length) {
+    const sequencia = el("section", "post-sequencia");
+    sequencia.setAttribute("aria-label", "Mais publicações");
+    for (const outro of seguintes) sequencia.append(criarCardPost(outro));
+    coluna.append(sequencia);
   }
-  conteudo.replaceChildren(voltar, coluna);
+  const barra = postVeioDaPesquisa
+    ? criarBarraVoltar("Explorar")
+    : criarBarraVoltar("Publicações", autorDe(p.uid).username);
+  conteudo.replaceChildren(barra, coluna);
 }
 
-function criarBarraVoltar(titulo) {
+function criarBarraVoltar(titulo, acima) {
   const barra = el("div", "barra-voltar");
   barra.append(botaoIcone("fa-solid fa-chevron-left", "Voltar", () => {
     if (history.length > 1) history.back();
     else location.hash = "#/";
-  }, "btn-acao"), el("h2", null, titulo));
+  }, "btn-acao"));
+  const h2 = el("h2");
+  if (acima) h2.append(el("span", "barra-acima", acima));
+  h2.append(titulo);
+  barra.append(h2);
   return barra;
-}
-
-// ══════════════════ GRADE DE FOTOS ══════════════════
-function criarGrade(lista) {
-  const grade = el("div", "grade");
-  for (const p of lista) {
-    const item = el("a", "grade-item");
-    item.href = "#/p/" + encodeURIComponent(p.id);
-    item.setAttribute("aria-label", `Publicação de ${autorDe(p.uid).username}`);
-    item.append(imagemDoPost(p, "grade"));
-    const info = el("span", "grade-info");
-    const curtidas = el("span");
-    curtidas.append(icone("fa-solid fa-heart"), " " + numero((p.curtidoPor || []).length));
-    const comentarios = el("span");
-    comentarios.append(icone("fa-solid fa-comment"), " " + numero((comentariosPorPost.get(p.id) || []).length));
-    info.append(curtidas, comentarios);
-    item.append(info);
-    grade.append(item);
-  }
-  return grade;
 }
 
 // ══════════════════ MOSAICO (pesquisa e perfil) ══════════════════

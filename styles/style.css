@@ -879,6 +879,20 @@ body:not(.iniciando):not(.logado) #pagina-login {
   font-size: 16px;
 }
 
+.barra-acima {
+  display: block;
+  font-size: 11px;
+  line-height: 13px;
+  font-weight: 600;
+  color: var(--texto-2);
+}
+
+.post-sequencia {
+  max-width: 470px;
+  margin: 0 auto;
+  border-top: 1px solid var(--borda);
+}
+
 @media (min-width: 768px), (orientation: landscape) and (max-height: 500px) and (min-width: 560px) {
   .barra-voltar {
     display: none;
@@ -1012,70 +1026,6 @@ body:not(.iniciando):not(.logado) #pagina-login {
 .post-data {
   font-size: 12px;
   margin-bottom: 4px;
-}
-
-.mais-de {
-  color: var(--texto-2);
-  font-weight: 600;
-  padding: 40px 16px 16px;
-  border-top: 1px solid var(--borda);
-  margin-top: 24px;
-}
-
-.mais-de .nome-forte {
-  color: var(--texto);
-}
-
-/* ══════════════════ GRADE DE FOTOS ══════════════════ */
-.grade {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 2px;
-}
-
-@media (min-width: 768px), (orientation: landscape) and (max-height: 500px) and (min-width: 560px) {
-  .grade {
-    gap: 4px;
-  }
-}
-
-.grade-item {
-  position: relative;
-  aspect-ratio: 3 / 4;
-  background: var(--fundo-2);
-  overflow: hidden;
-}
-
-.grade-item img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-.grade-info {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 24px;
-  background: rgba(0, 0, 0, 0.35);
-  color: #fff;
-  font-weight: 700;
-  font-size: 16px;
-  opacity: 0;
-  transition: opacity 0.15s;
-}
-
-@media (hover: hover) {
-  .grade-item:hover .grade-info {
-    opacity: 1;
-  }
-}
-
-.grade-item:focus-visible .grade-info {
-  opacity: 1;
 }
 
 /* ══════════════════ MOSAICO (pesquisa e perfil) ══════════════════ */
