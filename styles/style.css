@@ -1724,7 +1724,7 @@ body:not(.iniciando):not(.logado) #pagina-login {
 
 .perfil-abas {
   display: flex;
-  justify-content: center;
+  justify-content: space-evenly;
   margin-top: 18px;
   border-bottom: 1px solid var(--borda);
 }
