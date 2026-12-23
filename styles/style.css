@@ -1981,7 +1981,9 @@ body:not(.iniciando):not(.logado) #pagina-login {
 
 .folha-fechar {
   position: absolute;
-  right: 6px;
+  right: 2px;
+  width: 44px;
+  height: 44px;
   top: 50%;
   transform: translateY(-50%);
   font-size: 20px;
@@ -2156,9 +2158,6 @@ body:not(.iniciando):not(.logado) #pagina-login {
   .folha-cab {
     padding-top: 10px;
     border-bottom: none;
-  }
-  .folha-fechar {
-    display: none;
   }
 }
 
