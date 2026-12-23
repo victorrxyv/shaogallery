@@ -38,7 +38,7 @@ import {
 // avisa na tela em vez de ficar parado no logo
 async function lerChave() {
   try {
-    return (await import("./config.js?v=20261223u")).FIREBASE_API_KEY;
+    return (await import("./config.js?v=20261223v")).FIREBASE_API_KEY;
   } catch (erro) {
     console.error("Não foi possível carregar scripts/config.js:", erro);
     const tela = document.getElementById("tela-inicial");
@@ -255,6 +255,25 @@ function definirModo(modo) {
   mostrarErroLogin("");
 }
 
+// Troca entre entrar e criar conta: o cartão cresce ou encolhe até a altura nova
+// enquanto o conteúdo entra de lado (criar conta vem da direita; entrar, da esquerda)
+let animacoesLogin = [];
+function trocarModo(modo) {
+  const cartao = document.querySelector(".login-folha");
+  const alturaAntes = cartao.offsetHeight; // no meio de outra troca, parte de onde está
+  for (const a of animacoesLogin) a.cancel();
+  animacoesLogin = [];
+  definirModo(modo);
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const tempo = { duration: 340, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" };
+  const lado = modo === "cadastro" ? 32 : -32;
+  animacoesLogin = [
+    cartao.animate([{ height: alturaAntes + "px" }, { height: cartao.offsetHeight + "px" }], tempo),
+    document.querySelector(".login-corpo").animate(
+      [{ opacity: 0, transform: `translateX(${lado}px)` }, { opacity: 1, transform: "none" }], tempo)
+  ];
+}
+
 function camposDoLogin() {
   return {
     email: document.getElementById("email").value.trim(),
@@ -377,7 +396,7 @@ async function sair() {
 document.getElementById("form-login").addEventListener("submit", entrarOuCadastrar);
 document.getElementById("btn-trocar-modo").addEventListener("click", () => {
   if (document.getElementById("btn-acao").disabled) return; // enviando
-  definirModo(modoAtual === "login" ? "cadastro" : "login");
+  trocarModo(modoAtual === "login" ? "cadastro" : "login");
 });
 
 document.getElementById("btn-ver-senha").addEventListener("click", () => {
