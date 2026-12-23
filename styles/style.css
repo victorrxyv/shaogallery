@@ -464,6 +464,13 @@ body:not(.iniciando):not(.logado) #pagina-login {
   display: none;
 }
 
+/* celular (em pé ou deitado): sem o desenho, os campos ficam mais perto */
+@media (max-width: 599px), (max-height: 500px) {
+  .login-desenho {
+    display: none;
+  }
+}
+
 /* tablet: a folha vira um cartão no meio da tela */
 @media (min-width: 600px) {
   #pagina-login {
