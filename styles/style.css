@@ -230,10 +230,7 @@ body:not(.iniciando):not(.logado) #pagina-login {
   min-height: 100vh;
   min-height: 100dvh;
   flex-direction: column;
-  background:
-    radial-gradient(ellipse 70% 320px at 12% 0, #4f5bd5, transparent),
-    radial-gradient(ellipse 70% 300px at 95% 40px, #fa7e1e, transparent),
-    linear-gradient(160deg, #962fbf, #d62976 60%, #b3303f);
+  background-color: #0c1014;
 }
 
 .login-topo {
