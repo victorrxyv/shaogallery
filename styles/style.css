@@ -244,7 +244,7 @@ body:not(.iniciando):not(.logado) #pagina-login {
 
 .login-logo img {
   display: block;
-  width: 210px;
+  width: 245px;
   max-width: 100%;
   filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.35));
 }
@@ -497,7 +497,7 @@ body:not(.iniciando):not(.logado) #pagina-login {
     left: 44px;
   }
   .login-logo img {
-    width: 190px;
+    width: 225px;
     filter: none;
   }
   .login-vitrine {
@@ -543,7 +543,7 @@ body:not(.iniciando):not(.logado) #pagina-login {
     left: 32px;
   }
   .login-logo img {
-    width: 150px;
+    width: 180px;
   }
   .login-folha {
     margin-top: 16px;
@@ -719,7 +719,7 @@ body:not(.iniciando):not(.logado) #pagina-login {
 
   .menu-logo-img {
     display: none;
-    height: 34px;
+    height: 42px;
   }
 
   .menu-item {
