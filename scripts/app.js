@@ -35,7 +35,7 @@ import {
 // avisa na tela em vez de ficar parado no logo
 async function lerChave() {
   try {
-    return (await import("./config.js?v=20261221t")).FIREBASE_API_KEY;
+    return (await import("./config.js?v=20261223a")).FIREBASE_API_KEY;
   } catch (erro) {
     console.error("Não foi possível carregar scripts/config.js:", erro);
     const tela = document.getElementById("tela-inicial");
@@ -186,9 +186,9 @@ function criarAvatar(pessoa, tamanho = 32) {
     avatar.src = foto;
     avatar.alt = "";
   } else {
-    // sem foto: a silhueta padrão (img/sem-foto.webp) sobre fundo branco
+    // sem foto: a silhueta padrão (img/sem-foto.jpg)
     avatar = el("img", "avatar avatar-vazio");
-    avatar.src = "img/sem-foto.webp";
+    avatar.src = "img/sem-foto.jpg";
     avatar.alt = "";
   }
   avatar.style.setProperty("--tam", tamanho + "px");
@@ -463,10 +463,36 @@ function rotaAtual() {
   return { tela: "feed" };
 }
 
+let rotaAnterior = rotaAtual();
+
 window.addEventListener("hashchange", () => {
+  const rota = rotaAtual();
   render();
   window.scrollTo(0, 0);
+  animarTroca(rotaAnterior, rota);
+  rotaAnterior = rota;
 });
+
+// Transição entre telas: abrir algo "mais fundo" entra pela direita, voltar entra pela esquerda
+// e trocar entre as telas do menu sobe de leve. Só na navegação: o redesenho por dados novos não anima.
+function profundidade(rota) {
+  if (rota.tela === "conexoes") return 2;
+  if (rota.tela === "post") return 3;
+  if (rota.tela === "notificacoes" || (rota.tela === "perfil" && rota.id !== meuUid)) return 1;
+  return 0;
+}
+
+let transicao = null;
+function animarTroca(de, para) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const passo = Math.sign(profundidade(para) - profundidade(de));
+  const inicio = passo ? `translateX(${passo * 36}px)` : "translateY(14px)";
+  transicao?.cancel();
+  transicao = document.getElementById("conteudo").animate(
+    [{ opacity: 0, transform: inicio }, { opacity: 1, transform: "none" }],
+    { duration: 280, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" }
+  );
+}
 
 // O redesenho troca os elementos: guarda o campo em foco (e o cursor) para devolver depois
 function guardarFoco() {
@@ -553,7 +579,7 @@ function renderFeed(conteudo) {
         ? "Quem você segue ainda não publicou. Veja as publicações mais recentes:"
         : "Siga pessoas para ver as fotos delas aqui. Por enquanto, veja as mais recentes:"));
     }
-    for (const p of lista) coluna.append(criarCardPost(p));
+    coluna.append(criarMosaico(lista, { comAutor: true }));
     if (temSeguidos) {
       coluna.append(aviso("fa-regular fa-circle-check", "Você já viu tudo",
         "Você já viu todas as publicações de quem você segue."));
@@ -918,6 +944,76 @@ function criarGrade(lista) {
   return grade;
 }
 
+// ══════════════════ MOSAICO (feed e perfil) ══════════════════
+// Colunas com cada foto na proporção original, como no VSCO
+const telaLarga = matchMedia("(min-width: 768px)");
+telaLarga.addEventListener("change", () => render());
+
+const proporcoes = new Map(); // id do post → altura ÷ largura
+// Lê o tamanho no cabeçalho do JPEG: assim o lugar da foto já fica reservado antes de ela carregar
+function proporcaoDoPost(p) {
+  if (proporcoes.has(p.id)) return proporcoes.get(p.id);
+  let proporcao = 1;
+  try {
+    const base64 = p.imagem.slice(p.imagem.indexOf(",") + 1);
+    const bytes = atob(base64.slice(0, 64000 - (64000 % 4)));
+    let i = 2;
+    while (i < bytes.length - 9) {
+      const marca = bytes.charCodeAt(i + 1);
+      const par = (n) => bytes.charCodeAt(i + n) * 256 + bytes.charCodeAt(i + n + 1);
+      if (marca >= 0xc0 && marca <= 0xc3) {
+        proporcao = par(5) / par(7) || 1;
+        break;
+      }
+      i += 2 + par(2);
+    }
+  } catch { /* cabeçalho estranho: fica quadrada */ }
+  proporcoes.set(p.id, proporcao);
+  return proporcao;
+}
+
+function criarMosaico(lista, { comAutor = false } = {}) {
+  const mosaico = el("div", "mosaico");
+  const colunas = Array.from({ length: telaLarga.matches ? 3 : 2 }, () => ({ caixa: el("div", "mosaico-coluna"), altura: 0 }));
+  for (const p of lista) {
+    // cada foto vai para a coluna mais curta, então as mais novas ficam em cima
+    const menor = colunas.reduce((a, b) => (b.altura < a.altura - 0.01 ? b : a));
+    const proporcao = proporcaoDoPost(p);
+    menor.caixa.append(criarItemMosaico(p, proporcao, comAutor));
+    menor.altura += proporcao + (comAutor ? 0.2 : 0.03);
+  }
+  mosaico.append(...colunas.map(c => c.caixa));
+  return mosaico;
+}
+
+function criarItemMosaico(p, proporcao, comAutor) {
+  const autor = autorDe(p.uid);
+  const item = el("article", "mosaico-item");
+  const foto = el("a", "mosaico-foto");
+  foto.href = "#/p/" + encodeURIComponent(p.id);
+  foto.setAttribute("aria-label", `Publicação de ${autor.username}`);
+  foto.style.aspectRatio = String(1 / proporcao);
+  foto.append(imagemDoPost(p, "mosaico"));
+  item.append(foto);
+
+  if (comAutor) {
+    const curtidas = p.curtidoPor || [];
+    const curti = curtidas.includes(meuUid);
+    const comentarios = comentariosPorPost.get(p.id) || [];
+    const linha = el("div", "mosaico-linha");
+    const curtir = botaoIcone(curti ? "fa-solid fa-heart" : "fa-regular fa-heart", curti ? "Descurtir" : "Curtir",
+      () => alternarCurtida(p), "btn-acao btn-curtir" + (curti ? " ativo" : ""));
+    curtir.setAttribute("aria-pressed", String(curti));
+    if (curtidas.length) curtir.append(el("span", null, numero(curtidas.length)));
+    aplicarAnimacao(curtir, "curtir:" + p.id, 450, "pulo");
+    const comentar = botaoIcone("fa-regular fa-comment", "Comentários", () => abrirComentarios(p.id));
+    if (comentarios.length) comentar.append(el("span", null, numero(comentarios.length)));
+    linha.append(linkPerfil(p.uid, autor.username, "mosaico-autor"), curtir, comentar);
+    item.append(linha);
+  }
+  return item;
+}
+
 // ══════════════════ PESQUISA ══════════════════
 function renderBusca(conteudo) {
   const termo = rascunhos.get("busca") || "";
@@ -1098,7 +1194,7 @@ function renderPerfil(conteudo, uid) {
 
   coluna.append(cab, abas);
   if (doPerfil.length) {
-    coluna.append(criarGrade(doPerfil));
+    coluna.append(criarMosaico(doPerfil));
   } else if (eu) {
     coluna.append(aviso("fa-solid fa-camera", "Compartilhe fotos", "Quando você compartilhar fotos, elas aparecerão no seu perfil."));
     const btn = botaoTexto("Compartilhar sua primeira foto", "link-azul vazio-botao", abrirNovaPublicacao);

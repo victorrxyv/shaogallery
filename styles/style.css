@@ -101,6 +101,17 @@ body:not(.iniciando):not(.logado) #pagina-login {
 
 body.logado #app {
   display: block;
+  overflow-x: clip; /* a transição lateral não cria rolagem */
+}
+
+/* entrar e sair da conta */
+body.logado #app,
+body:not(.iniciando):not(.logado) #pagina-login {
+  animation: trocar-pagina 0.35s ease-out;
+}
+
+@keyframes trocar-pagina {
+  from { opacity: 0; }
 }
 
 #tela-inicial {
@@ -560,19 +571,14 @@ body.logado #app {
   flex-shrink: 0;
 }
 
-/* sem foto: silhueta cinza inteira, centralizada no círculo branco */
+/* sem foto: a silhueta padrão já vem com o próprio fundo */
 .avatar-vazio {
-  background: #fff;
-  object-fit: contain;
-  object-position: center;
-  /* proporcional ao avatar (padding em % seria calculado sobre a largura da linha inteira) */
-  padding: calc(var(--tam) * 0.22);
-  box-sizing: border-box;
+  background: #d9dce1;
 }
 
 /* ══════════════════ FEED ══════════════════ */
 .coluna-feed {
-  max-width: 470px;
+  max-width: 935px;
   margin: 0 auto;
 }
 
@@ -606,7 +612,7 @@ body.logado #app {
 
 .story-foto {
   position: relative;
-  padding: 2.5px;
+  padding: 3.2px;
   border-radius: 50%;
 }
 
@@ -1070,6 +1076,77 @@ body.logado #app {
 
 .grade-item:focus-visible .grade-info {
   opacity: 1;
+}
+
+/* ══════════════════ MOSAICO (feed e perfil) ══════════════════ */
+.mosaico {
+  --espaco: 6px;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--espaco);
+  padding: var(--espaco);
+}
+
+.mosaico-coluna {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco);
+}
+
+.mosaico-foto {
+  display: block;
+  overflow: hidden;
+  background: var(--fundo-2);
+}
+
+.mosaico-foto img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: opacity 0.2s;
+}
+
+.mosaico-linha {
+  display: flex;
+  align-items: center;
+  padding: 2px 0 4px;
+}
+
+.mosaico-autor {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--texto-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mosaico-linha .btn-acao {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 16px;
+  padding: 7px 5px;
+}
+
+.mosaico-linha .btn-acao span {
+  font-size: 12px;
+}
+
+@media (min-width: 768px) {
+  .mosaico {
+    --espaco: 10px;
+  }
+}
+
+@media (hover: hover) {
+  .mosaico-foto:hover img {
+    opacity: 0.85;
+  }
 }
 
 /* ══════════════════ PESQUISA ══════════════════ */
