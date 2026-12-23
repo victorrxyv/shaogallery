@@ -35,7 +35,7 @@ import {
 // avisa na tela em vez de ficar parado no logo
 async function lerChave() {
   try {
-    return (await import("./config.js?v=20261223a")).FIREBASE_API_KEY;
+    return (await import("./config.js?v=20261223b")).FIREBASE_API_KEY;
   } catch (erro) {
     console.error("Não foi possível carregar scripts/config.js:", erro);
     const tela = document.getElementById("tela-inicial");
@@ -579,7 +579,7 @@ function renderFeed(conteudo) {
         ? "Quem você segue ainda não publicou. Veja as publicações mais recentes:"
         : "Siga pessoas para ver as fotos delas aqui. Por enquanto, veja as mais recentes:"));
     }
-    coluna.append(criarMosaico(lista, { comAutor: true }));
+    for (const p of lista) coluna.append(criarCardPost(p));
     if (temSeguidos) {
       coluna.append(aviso("fa-regular fa-circle-check", "Você já viu tudo",
         "Você já viu todas as publicações de quem você segue."));
@@ -944,7 +944,7 @@ function criarGrade(lista) {
   return grade;
 }
 
-// ══════════════════ MOSAICO (feed e perfil) ══════════════════
+// ══════════════════ MOSAICO (pesquisa e perfil) ══════════════════
 // Colunas com cada foto na proporção original, como no VSCO
 const telaLarga = matchMedia("(min-width: 768px)");
 telaLarga.addEventListener("change", () => render());
@@ -972,46 +972,27 @@ function proporcaoDoPost(p) {
   return proporcao;
 }
 
-function criarMosaico(lista, { comAutor = false } = {}) {
+function criarMosaico(lista) {
   const mosaico = el("div", "mosaico");
   const colunas = Array.from({ length: telaLarga.matches ? 3 : 2 }, () => ({ caixa: el("div", "mosaico-coluna"), altura: 0 }));
   for (const p of lista) {
     // cada foto vai para a coluna mais curta, então as mais novas ficam em cima
     const menor = colunas.reduce((a, b) => (b.altura < a.altura - 0.01 ? b : a));
     const proporcao = proporcaoDoPost(p);
-    menor.caixa.append(criarItemMosaico(p, proporcao, comAutor));
-    menor.altura += proporcao + (comAutor ? 0.2 : 0.03);
+    menor.caixa.append(criarItemMosaico(p, proporcao));
+    menor.altura += proporcao + 0.03;
   }
   mosaico.append(...colunas.map(c => c.caixa));
   return mosaico;
 }
 
-function criarItemMosaico(p, proporcao, comAutor) {
-  const autor = autorDe(p.uid);
-  const item = el("article", "mosaico-item");
+function criarItemMosaico(p, proporcao) {
   const foto = el("a", "mosaico-foto");
   foto.href = "#/p/" + encodeURIComponent(p.id);
-  foto.setAttribute("aria-label", `Publicação de ${autor.username}`);
+  foto.setAttribute("aria-label", `Publicação de ${autorDe(p.uid).username}`);
   foto.style.aspectRatio = String(1 / proporcao);
   foto.append(imagemDoPost(p, "mosaico"));
-  item.append(foto);
-
-  if (comAutor) {
-    const curtidas = p.curtidoPor || [];
-    const curti = curtidas.includes(meuUid);
-    const comentarios = comentariosPorPost.get(p.id) || [];
-    const linha = el("div", "mosaico-linha");
-    const curtir = botaoIcone(curti ? "fa-solid fa-heart" : "fa-regular fa-heart", curti ? "Descurtir" : "Curtir",
-      () => alternarCurtida(p), "btn-acao btn-curtir" + (curti ? " ativo" : ""));
-    curtir.setAttribute("aria-pressed", String(curti));
-    if (curtidas.length) curtir.append(el("span", null, numero(curtidas.length)));
-    aplicarAnimacao(curtir, "curtir:" + p.id, 450, "pulo");
-    const comentar = botaoIcone("fa-regular fa-comment", "Comentários", () => abrirComentarios(p.id));
-    if (comentarios.length) comentar.append(el("span", null, numero(comentarios.length)));
-    linha.append(linkPerfil(p.uid, autor.username, "mosaico-autor"), curtir, comentar);
-    item.append(linha);
-  }
-  return item;
+  return foto;
 }
 
 // ══════════════════ PESQUISA ══════════════════
@@ -1059,7 +1040,7 @@ function renderBusca(conteudo) {
     }
   } else {
     coluna.append(el("h2", "titulo-secao", "Explorar"));
-    coluna.append(posts.length ? criarGrade(posts) : el("p", "busca-nada", "Nenhuma publicação ainda."));
+    coluna.append(posts.length ? criarMosaico(posts) : el("p", "busca-nada", "Nenhuma publicação ainda."));
   }
   conteudo.replaceChildren(coluna);
 }
