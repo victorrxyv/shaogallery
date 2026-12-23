@@ -38,7 +38,7 @@ import {
 // avisa na tela em vez de ficar parado no logo
 async function lerChave() {
   try {
-    return (await import("./config.js?v=20261223s")).FIREBASE_API_KEY;
+    return (await import("./config.js?v=20261223t")).FIREBASE_API_KEY;
   } catch (erro) {
     console.error("Não foi possível carregar scripts/config.js:", erro);
     const tela = document.getElementById("tela-inicial");
@@ -248,13 +248,11 @@ function definirModo(modo) {
   document.getElementById("login-sub").textContent = cadastro
     ? "Cadastre-se para postar e seguir seus amigos" : "Veja as fotos e os vídeos dos seus amigos";
   document.getElementById("btn-acao").textContent = cadastro ? "Criar conta" : "Entrar";
-  for (const aba of document.querySelectorAll(".login-abas button")) {
-    aba.setAttribute("aria-selected", String(aba.dataset.modo === modo));
-  }
+  document.getElementById("login-trocar-texto").textContent = cadastro ? "Já tem uma conta?" : "Não tem uma conta?";
+  document.getElementById("btn-trocar-modo").textContent = cadastro ? "Entrar" : "Criar conta";
   // o navegador sugere uma senha nova no cadastro e a salva no login
   document.getElementById("senha").autocomplete = cadastro ? "new-password" : "current-password";
   mostrarErroLogin("");
-  atualizarBotaoLogin();
 }
 
 function camposDoLogin() {
@@ -266,11 +264,12 @@ function camposDoLogin() {
   };
 }
 
-// como no Instagram, o botão só acende quando os campos estão preenchidos
-function atualizarBotaoLogin() {
-  const c = camposDoLogin();
-  const ok = c.email && c.senha.length >= 1 && (modoAtual === "login" || c.username);
-  document.getElementById("btn-acao").disabled = !ok;
+// O botão fica sempre aceso: se faltar algo, avisa e leva a pessoa até o campo
+function faltaNoLogin(c) {
+  if (!c.email) return ["email", "Digite seu email."];
+  if (modoAtual === "cadastro" && !c.username) return ["username", "Escolha um nome de usuário."];
+  if (!c.senha) return ["senha", "Digite sua senha."];
+  return null;
 }
 
 function mostrarErroLogin(texto, certo = false) {
@@ -310,7 +309,13 @@ async function entrarOuCadastrar(evento) {
   const c = camposDoLogin();
   const botao = document.getElementById("btn-acao");
   mostrarErroLogin("");
-  if (botao.disabled) return;
+  if (botao.disabled) return; // já está enviando
+  const falta = faltaNoLogin(c);
+  if (falta) {
+    mostrarErroLogin(falta[1]);
+    document.getElementById(falta[0]).focus();
+    return;
+  }
 
   const textoDoBotao = botao.textContent;
   const carregando = (sim) => {
@@ -370,10 +375,9 @@ async function sair() {
 }
 
 document.getElementById("form-login").addEventListener("submit", entrarOuCadastrar);
-document.getElementById("form-login").addEventListener("input", atualizarBotaoLogin);
-document.querySelector(".login-abas").addEventListener("click", (e) => {
-  const modo = e.target.closest("button")?.dataset.modo;
-  if (modo && modo !== modoAtual && !cadastroEmAndamento) definirModo(modo);
+document.getElementById("btn-trocar-modo").addEventListener("click", () => {
+  if (document.getElementById("btn-acao").disabled) return; // enviando
+  definirModo(modoAtual === "login" ? "cadastro" : "login");
 });
 
 document.getElementById("btn-ver-senha").addEventListener("click", () => {
@@ -401,7 +405,7 @@ onAuthStateChanged(auth, (user) => {
     document.body.classList.remove("logado");
     // a senha digitada não fica no formulário depois de sair
     document.getElementById("senha").value = "";
-    atualizarBotaoLogin();
+    definirModo("login");
     history.replaceState(null, "", location.pathname + location.search);
     fecharTodosOsModais();
   }

@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#000000">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.6.0/css/all.min.css" integrity="sha512-Kc323vGBEqzTmouAECnVceyQqyqdsSiqLQISBL29aUW4U/M7pSPA/gEUZQqv1cwx4OnYxTxve5UMg5GT6L4JJg==" crossorigin="anonymous" referrerpolicy="no-referrer"/>
   <!-- ?v= muda a cada versão publicada, para o navegador não juntar página nova com código antigo do cache -->
-  <link rel="stylesheet" href="styles/style.css?v=20261223s">
+  <link rel="stylesheet" href="styles/style.css?v=20261223t">
   <title>Shaogallery</title>
 </head>
 <body class="iniciando">
@@ -128,11 +128,6 @@
     </header>
 
     <section class="login-folha">
-      <div class="login-abas" role="tablist" aria-label="Entrar ou criar conta">
-        <button type="button" role="tab" data-modo="login" aria-selected="true">Entrar</button>
-        <button type="button" role="tab" data-modo="cadastro" aria-selected="false">Cadastrar</button>
-      </div>
-
       <div class="login-corpo">
         <!-- notebook e celular com uma foto na tela -->
         <svg class="login-desenho" viewBox="0 0 180 124" aria-hidden="true">
@@ -190,8 +185,12 @@
           </div>
 
           <p class="login-erro" id="login-erro" role="alert" hidden></p>
-          <button type="submit" class="login-entrar" id="btn-acao" disabled>Entrar</button>
+          <button type="submit" class="login-entrar" id="btn-acao">Entrar</button>
         </form>
+        <p class="login-trocar">
+          <span id="login-trocar-texto">Não tem uma conta?</span>
+          <button type="button" id="btn-trocar-modo">Criar conta</button>
+        </p>
       </div>
     </section>
   </main>
@@ -419,6 +418,6 @@
   <!-- aviso rápido, ex.: "Link copiado" -->
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="scripts/app.js?v=20261223s"></script>
+  <script type="module" src="scripts/app.js?v=20261223t"></script>
 </body>
 </html>

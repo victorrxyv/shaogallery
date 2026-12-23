@@ -266,46 +266,6 @@ body:not(.iniciando):not(.logado) #pagina-login {
   box-shadow: 0 -6px 30px rgba(0, 0, 0, 0.3);
 }
 
-.login-abas {
-  display: flex;
-  justify-content: center;
-  gap: 8px;
-  padding: 10px 24px 0;
-  border-bottom: 1px solid var(--borda-forte);
-}
-
-.login-abas button {
-  flex: 1;
-  max-width: 170px;
-  height: 46px;
-  margin-bottom: -1px;
-  border-bottom: 2px solid transparent;
-  border-radius: 12px 12px 0 0;
-  color: var(--texto-2);
-  font-size: 14px;
-  font-weight: 700;
-  letter-spacing: 0.8px;
-  text-transform: uppercase;
-  transition: background-color 0.2s, color 0.2s;
-}
-
-.login-abas button[aria-selected="true"] {
-  background: rgba(214, 41, 118, 0.08);
-  border-bottom-color: var(--destaque);
-  color: var(--texto);
-}
-
-.login-abas button[aria-selected="true"]::before {
-  content: "";
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  margin-right: 10px;
-  border-radius: 50%;
-  background: #fa7e1e;
-  vertical-align: 2px;
-}
-
 .login-corpo {
   max-width: 440px;
   margin: 0 auto;
@@ -421,8 +381,25 @@ body:not(.iniciando):not(.logado) #pagina-login {
   opacity: 0.9;
 }
 
+/* só enquanto envia */
 .login-entrar:disabled {
-  opacity: 0.5;
+  opacity: 0.7;
+}
+
+.login-trocar {
+  margin-top: 20px;
+  color: var(--texto-2);
+  font-size: 15px;
+}
+
+.login-trocar button {
+  padding: 8px 4px;
+  color: var(--destaque);
+  font-weight: 700;
+}
+
+.login-trocar button:hover {
+  text-decoration: underline;
 }
 
 .login-erro {
@@ -568,6 +545,9 @@ body:not(.iniciando):not(.logado) #pagina-login {
   }
   .login-entrar {
     height: 46px;
+  }
+  .login-trocar {
+    margin-top: 10px;
   }
 }
 
