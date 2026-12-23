@@ -2962,6 +2962,27 @@ body:not(.iniciando):not(.logado) #pagina-login {
   top: 12px;
 }
 
+/* ══════════════════ VÍDEO NO MOSAICO ══════════════════ */
+.mosaico-foto {
+  position: relative;
+}
+
+.mosaico-video {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 26px;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 11px;
+  pointer-events: none;
+}
+
 /* ══════════════════ ABAS DO PERFIL ══════════════════ */
 .perfil-aba:not(.ativa) {
   color: var(--texto-2);

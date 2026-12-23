@@ -39,7 +39,7 @@ import {
 // avisa na tela em vez de ficar parado no logo
 async function lerChave() {
   try {
-    return (await import("./config.js?v=20261223j")).FIREBASE_API_KEY;
+    return (await import("./config.js?v=20261223k")).FIREBASE_API_KEY;
   } catch (erro) {
     console.error("Não foi possível carregar scripts/config.js:", erro);
     const tela = document.getElementById("tela-inicial");
@@ -543,12 +543,13 @@ function rotaAtual() {
 }
 
 let rotaAnterior = rotaAtual();
-let postVeioDaPesquisa = false; // decide quais posts aparecem em volta do post aberto
+let postVeioDaPesquisa = false; // decide quais posts (ou reels) aparecem em volta do que foi aberto
 let postPosicionado = null; // post em que a tela já foi posicionada
 
 window.addEventListener("hashchange", () => {
   const rota = rotaAtual();
-  if (rota.tela === "post" && rotaAnterior.tela !== "post") postVeioDaPesquisa = rotaAnterior.tela === "buscar";
+  const abriuUm = rota.tela === "post" || (rota.tela === "reels" && rota.id);
+  if (abriuUm && rotaAnterior.tela !== rota.tela) postVeioDaPesquisa = rotaAnterior.tela === "buscar";
   window.scrollTo(0, 0);
   postPosicionado = null; // a página do post rola sozinha até o post aberto
   render();
@@ -1334,10 +1335,15 @@ function criarMosaico(lista) {
 
 function criarItemMosaico(p, proporcao) {
   const foto = el("a", "mosaico-foto");
-  foto.href = "#/p/" + encodeURIComponent(p.id);
-  foto.setAttribute("aria-label", `Publicação de ${autorDe(p.uid).username}`);
+  foto.href = linkDe(p);
+  foto.setAttribute("aria-label", `${p.reel ? "Reel" : "Publicação"} de ${autorDe(p.uid).username}`);
   foto.style.aspectRatio = String(1 / proporcao);
   foto.append(imagemDoPost(p, "mosaico"));
+  if (p.reel) {
+    const marca = el("span", "mosaico-video"); // mostra que é vídeo
+    marca.append(icone("fa-solid fa-play"));
+    foto.append(marca);
+  }
   return foto;
 }
 
@@ -1386,7 +1392,8 @@ function renderBusca(conteudo) {
     }
   } else {
     coluna.append(el("h2", "titulo-secao", "Explorar"));
-    coluna.append(posts.length ? criarMosaico(posts) : el("p", "busca-nada", "Nenhuma publicação ainda."));
+    const tudo = [...posts, ...reels].sort((a, b) => dataEmMs(b) - dataEmMs(a)); // fotos e vídeos juntos
+    coluna.append(tudo.length ? criarMosaico(tudo) : el("p", "busca-nada", "Nenhuma publicação ainda."));
   }
   conteudo.replaceChildren(coluna);
 }
@@ -1703,7 +1710,7 @@ function criarGradeReels(lista) {
 
 function renderReels(conteudo, id) {
   const aberto = id ? reels.find(p => p.id === id) : null;
-  // aberto por um link ou pelo perfil: os da mesma pessoa, começando nele
+  // aberto por um link ou pelo perfil: os da mesma pessoa, começando nele. Pela Pesquisa: todos
   const chave = id || "todos";
   const mesma = telaReels?.chave === chave && conteudo.contains(telaReels.caixa);
 
@@ -1713,7 +1720,8 @@ function renderReels(conteudo, id) {
     conteudo.replaceChildren(carregando);
     return;
   }
-  const lista = !id ? reels : mesma ? reels.filter(p => p.uid === telaReels.uid) : aberto ? reels.filter(p => p.uid === aberto.uid) : [];
+  const uidDaLista = mesma ? telaReels.uid : postVeioDaPesquisa ? null : aberto?.uid;
+  const lista = !id ? reels : !mesma && !aberto ? [] : uidDaLista ? reels.filter(p => p.uid === uidDaLista) : reels;
   if (!lista.length) {
     telaReels = null;
     const vazio = el("div", "reels-vazio");
@@ -1738,7 +1746,7 @@ function renderReels(conteudo, id) {
     if (!id) cab.append(botaoIcone("fa-regular fa-square-plus", "Criar", abrirNovaPublicacao, "btn-acao reels-criar"));
     const tela = el("div", "reels-tela");
     tela.append(caixa, cab);
-    telaReels = { chave, uid: aberto?.uid, caixa, cartoes: new Map(), ativo: null };
+    telaReels = { chave, uid: uidDaLista, caixa, cartoes: new Map(), ativo: null };
     const atual = telaReels;
     atual.observador = new IntersectionObserver((entradas) => {
       if (atual !== telaReels) return;
