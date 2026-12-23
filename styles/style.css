@@ -658,7 +658,27 @@ body:not(.iniciando):not(.logado) #pagina-login {
   border-radius: 8px;
   font-size: 24px;
   line-height: 1;
-  transition: background-color 0.15s;
+  position: relative;
+  color: var(--texto-2);
+  transition: background-color 0.15s, color 0.15s;
+}
+
+/* onde a pessoa está: ícone branco com um traço embaixo (na lateral, no computador) */
+.menu-item.ativo {
+  color: var(--texto);
+}
+
+.menu-item.ativo::after,
+.topo-notif.ativo::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 3px;
+  width: 22px;
+  height: 3px;
+  margin-left: -11px;
+  border-radius: 3px;
+  background: var(--texto);
 }
 
 .menu-item:active i,
@@ -731,8 +751,19 @@ body:not(.iniciando):not(.logado) #pagina-login {
     padding: 12px;
   }
 
-  .menu-item:hover {
+  .menu-item:hover,
+  .menu-item.ativo {
     background: var(--fundo-2);
+    color: var(--texto);
+  }
+
+  .menu-item.ativo::after {
+    left: 0;
+    top: 12px;
+    bottom: 12px;
+    width: 3px;
+    height: auto;
+    margin-left: 0;
   }
 
   .menu .menu-sair {

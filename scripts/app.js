@@ -39,7 +39,7 @@ import {
 // avisa na tela em vez de ficar parado no logo
 async function lerChave() {
   try {
-    return (await import("./config.js?v=20261223za")).FIREBASE_API_KEY;
+    return (await import("./config.js?v=20261223zb")).FIREBASE_API_KEY;
   } catch (erro) {
     console.error("Não foi possível carregar scripts/config.js:", erro);
     const tela = document.getElementById("tela-inicial");
@@ -784,17 +784,31 @@ function render() {
   devolverFoco(foco);
 }
 
+// Em qual ícone do menu a tela atual se encaixa. O perfil e os posts de outra pessoa, quando não
+// vieram da Pesquisa, não são de nenhum
+function itemDoMenu(rota) {
+  if (rota.tela === "perfil" || rota.tela === "conexoes") return rota.id === meuUid ? "perfil" : "";
+  if (rota.tela === "post") {
+    if (postVeioDaPesquisa) return "buscar";
+    return posts.find(p => p.id === rota.id)?.uid === meuUid ? "perfil" : "";
+  }
+  if (rota.tela === "pessoas") return "feed";
+  return rota.tela;
+}
+
 function atualizarMenu() {
   if (!meuUid) return;
-  const rota = rotaAtual();
-  const perfilAtivo = rota.tela === "perfil" && rota.id === meuUid;
-  for (const item of document.querySelectorAll(".menu-item[data-rota]")) {
-    const ativo = item.dataset.rota === rota.tela && (rota.tela !== "perfil" || perfilAtivo)
-      && !(rota.tela === "reels" && rota.id);
+  const atual = itemDoMenu(rotaAtual());
+  for (const item of document.querySelectorAll(".menu-item[data-rota], .topo-notif")) {
+    const ativo = item.dataset.rota === atual;
     item.classList.toggle("ativo", ativo);
     if (ativo) item.setAttribute("aria-current", "page");
     else item.removeAttribute("aria-current");
   }
+  // o ícone de Reels fica preenchido na própria tela; o do coração, em atualizarAvisoNotificacoes
+  const reel = document.querySelector('.menu-item[data-rota="reels"] i');
+  reel.classList.toggle("fa-solid", atual === "reels");
+  reel.classList.toggle("fa-regular", atual !== "reels");
   document.getElementById("menu-perfil").href = "#/u/" + encodeURIComponent(meuUid);
   document.getElementById("menu-avatar").replaceChildren(criarAvatar({ ...meuPerfil(), uid: meuUid }, 26));
 }
