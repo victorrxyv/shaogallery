@@ -39,7 +39,7 @@ import {
 // avisa na tela em vez de ficar parado no logo
 async function lerChave() {
   try {
-    return (await import("./config.js?v=20261223x")).FIREBASE_API_KEY;
+    return (await import("./config.js?v=20261223y")).FIREBASE_API_KEY;
   } catch (erro) {
     console.error("Não foi possível carregar scripts/config.js:", erro);
     const tela = document.getElementById("tela-inicial");
@@ -73,6 +73,7 @@ if (location.port === "15000") {
 }
 
 const COL_USUARIOS = "ig_usuarios";
+const COL_USERNAMES = "ig_usernames"; // nomes já usados, para o cadastro consultar sem login
 const COL_POSTS = "ig_posts";
 const COL_COMENTARIOS = "ig_comentarios";
 const COL_STORIES = "ig_stories";
@@ -301,14 +302,14 @@ function mostrarErroLogin(texto, certo = false) {
 }
 
 // Aviso logo abaixo do nome de usuário, no cadastro
-function mostrarErroUsername(texto) {
+function mostrarErroUsername(texto, focar = true) {
   const erro = document.getElementById("erro-username");
   const input = document.getElementById("username");
   erro.textContent = texto;
   erro.hidden = !texto;
   input.closest(".login-campo").classList.toggle("com-erro", !!texto);
   input.setAttribute("aria-invalid", String(!!texto));
-  if (texto) input.focus();
+  if (texto && focar) input.focus();
 }
 
 const textoIndisponivel = (username) => `O nome de usuário ${username} não está disponível. Escolha outro.`;
@@ -336,6 +337,51 @@ function limparUsername(texto) {
 async function usernameEmUso(username, excetoUid) {
   const snap = await getDocs(query(collection(db, COL_USUARIOS), where("username", "==", username)));
   return snap.docs.some(d => d.id !== excetoUid);
+}
+
+// Sem login só dá para perguntar por um nome de cada vez. Se a consulta falhar, o nome ainda é
+// conferido depois de tocar em Criar conta
+async function nomeReservado(username) {
+  if (!USERNAME_VALIDO.test(username)) return false;
+  try {
+    return (await getDoc(doc(db, COL_USERNAMES, username))).exists();
+  } catch (e) {
+    console.warn("Não deu para consultar o nome de usuário:", e?.code || e);
+    return false;
+  }
+}
+
+// Enquanto a pessoa digita: espera uma pausa curta e avisa se o nome já é de alguém
+let esperaUsername;
+function conferirUsernameDigitado() {
+  mostrarErroUsername("");
+  clearTimeout(esperaUsername);
+  esperaUsername = setTimeout(async () => {
+    const username = camposDoLogin().username;
+    const reservado = await nomeReservado(username);
+    // a pessoa pode ter mudado o texto (ou de tela) enquanto a resposta vinha
+    if (reservado && modoAtual === "cadastro" && !cadastroEmAndamento && camposDoLogin().username === username) {
+      mostrarErroUsername(textoIndisponivel(username), false);
+    }
+  }, 350);
+}
+
+// Deixa a lista de nomes igual aos perfis (contas antigas, nomes trocados)
+async function sincronizarNomes() {
+  try {
+    const donos = new Map((await getDocs(collection(db, COL_USERNAMES))).docs.map(d => [d.id, d.data().uid]));
+    const atuais = new Map([...perfis].filter(([, p]) => p.username).map(([uid, p]) => [p.username, uid]));
+    const mudancas = [];
+    for (const [nome, uid] of atuais) {
+      if (!donos.has(nome)) mudancas.push(setDoc(doc(db, COL_USERNAMES, nome), { uid }));
+    }
+    for (const nome of donos.keys()) {
+      if (!atuais.has(nome)) mudancas.push(deleteDoc(doc(db, COL_USERNAMES, nome)));
+    }
+    await Promise.allSettled(mudancas);
+  } catch (e) {
+    console.warn("Não deu para atualizar a lista de nomes:", e?.code || e);
+  }
 }
 
 async function entrarOuCadastrar(evento) {
@@ -379,6 +425,10 @@ async function entrarOuCadastrar(evento) {
   carregando(true);
   let indisponivel = false;
   try {
+    if (await nomeReservado(c.username)) {
+      indisponivel = true;
+      return; // o finally mostra o aviso
+    }
     const cred = await createUserWithEmailAndPassword(auth, c.email, c.senha);
     // só dá para conferir o @ depois de logado (as regras exigem login para ler)
     if (await usernameEmUso(c.username, cred.user.uid)) {
@@ -415,7 +465,7 @@ async function sair() {
 }
 
 document.getElementById("form-login").addEventListener("submit", entrarOuCadastrar);
-document.getElementById("username").addEventListener("input", () => mostrarErroUsername(""));
+document.getElementById("username").addEventListener("input", conferirUsernameDigitado);
 document.getElementById("btn-trocar-modo").addEventListener("click", () => {
   if (document.getElementById("btn-acao").disabled) return; // enviando
   trocarModo(modoAtual === "login" ? "cadastro" : "login");
@@ -464,6 +514,7 @@ function iniciarDados() {
 
   cancelarListeners.push(onSnapshot(collection(db, COL_USUARIOS), (snap) => {
     perfis = new Map(snap.docs.map(d => [d.id, d.data({ serverTimestamps: "estimate" })]));
+    if (!carregou.perfis) sincronizarNomes();
     carregou.perfis = true;
     atualizarMenu();
     verificarPerfilCompleto();
@@ -3256,6 +3307,7 @@ document.getElementById("btn-salvar-perfil").addEventListener("click", async () 
   try {
     await setDoc(doc(db, COL_USUARIOS, meuUid), dados, { merge: true });
     usernameRecusado = "";
+    sincronizarNomes();
     fecharModalPerfil();
     mostrarConfirmacao("Perfil atualizado");
   } catch (e) {

@@ -49,6 +49,26 @@ service cloud.firestore {
       allow create, update: if logado() && request.auth.uid == uid && igPerfilValido(uid);
     }
 
+    // ── Nomes de usuário já usados ── o id do documento é o nome e "uid" é o dono.
+    // Dá para consultar UM nome sem login: é assim que o cadastro avisa, enquanto a pessoa digita,
+    // que o nome não está disponível. A lista só quem está logado vê, e os perfis continuam fechados.
+    // Qualquer conta pode completar a lista, mas só com o que está de fato nos perfis.
+    match /ig_usernames/{username} {
+      function ehDe(uid) {
+        let perfil = /databases/$(database)/documents/ig_usuarios/$(uid);
+        return existsAfter(perfil) && getAfter(perfil).data.username == username;
+      }
+      function nomeVerdadeiro() {
+        return request.resource.data.keys().hasOnly(['uid']) && ehDe(request.resource.data.uid);
+      }
+
+      allow get: if true;
+      allow list: if logado();
+      allow create: if logado() && nomeVerdadeiro();
+      allow update: if logado() && nomeVerdadeiro() && !ehDe(resource.data.uid);
+      allow delete: if logado() && !ehDe(resource.data.uid);
+    }
+
     // ── Publicações ── sempre com uma foto JPEG (data URL); legenda opcional.
     match /ig_posts/{postId} {
       allow read: if logado();
