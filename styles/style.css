@@ -3149,6 +3149,7 @@ body.sem-perfil .conteudo {
   color: var(--texto-2);
 }
 
+.grade-posts,
 .grade-reels {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -3156,6 +3157,7 @@ body.sem-perfil .conteudo {
   padding: 3px;
 }
 
+.grade-post,
 .grade-reel {
   position: relative;
   aspect-ratio: 9 / 16;
@@ -3163,6 +3165,11 @@ body.sem-perfil .conteudo {
   overflow: hidden;
 }
 
+.grade-post {
+  aspect-ratio: 3 / 4;
+}
+
+.grade-post img,
 .grade-reel img {
   width: 100%;
   height: 100%;

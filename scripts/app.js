@@ -39,7 +39,7 @@ import {
 // avisa na tela em vez de ficar parado no logo
 async function lerChave() {
   try {
-    return (await import("./config.js?v=20261223zb")).FIREBASE_API_KEY;
+    return (await import("./config.js?v=20261223zc")).FIREBASE_API_KEY;
   } catch (erro) {
     console.error("Não foi possível carregar scripts/config.js:", erro);
     const tela = document.getElementById("tela-inicial");
@@ -1844,7 +1844,7 @@ function renderPerfil(conteudo, uid, abaAtual) {
       : aviso("fa-regular fa-circle-play", eu ? "Compartilhe vídeos" : "Ainda não há reels",
         eu ? "Os vídeos que você postar aparecem aqui e na aba Reels." : undefined));
   } else if (doPerfil.length) {
-    coluna.append(criarMosaico(doPerfil));
+    coluna.append(criarGradePosts(doPerfil));
   } else if (eu) {
     coluna.append(aviso("fa-solid fa-camera", "Compartilhe fotos", "Quando você compartilhar fotos, elas aparecerão no seu perfil."));
     const btn = botaoTexto("Compartilhar sua primeira foto", "link-azul vazio-botao", abrirNovaPublicacao);
@@ -1980,6 +1980,19 @@ function baixarVideo(p) {
     antiga.then(URL.revokeObjectURL, () => {});
   }
   return promessa;
+}
+
+// Publicações do perfil, como no Instagram: 3 colunas, todas do mesmo tamanho e em ordem
+function criarGradePosts(lista) {
+  const grade = el("div", "grade-posts");
+  for (const p of lista) {
+    const item = el("a", "grade-post");
+    item.href = linkDe(p);
+    item.setAttribute("aria-label", "Publicação de " + autorDe(p.uid).username);
+    item.append(imagemDoPost(p, "perfil"));
+    grade.append(item);
+  }
+  return grade;
 }
 
 function criarGradeReels(lista) {
