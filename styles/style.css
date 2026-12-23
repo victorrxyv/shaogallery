@@ -398,8 +398,7 @@ body:not(.iniciando):not(.logado) #pagina-login {
   color: var(--texto-2);
 }
 
-.login-entrar,
-.login-esqueci {
+.login-entrar {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -424,17 +423,6 @@ body:not(.iniciando):not(.logado) #pagina-login {
 
 .login-entrar:disabled {
   opacity: 0.5;
-}
-
-.login-esqueci {
-  margin-top: 12px;
-  border: 1px solid var(--borda-forte);
-  color: var(--texto-2);
-  font-weight: 600;
-}
-
-.login-esqueci:hover {
-  background: var(--campo);
 }
 
 .login-erro {
@@ -578,12 +566,8 @@ body:not(.iniciando):not(.logado) #pagina-login {
     height: 46px;
     margin-bottom: 12px;
   }
-  .login-entrar,
-  .login-esqueci {
+  .login-entrar {
     height: 46px;
-  }
-  .login-esqueci {
-    margin-top: 8px;
   }
 }
 

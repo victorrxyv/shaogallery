@@ -6,7 +6,6 @@ import {
   connectAuthEmulator,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
-  sendPasswordResetEmail,
   signOut,
   onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-auth.js";
@@ -39,7 +38,7 @@ import {
 // avisa na tela em vez de ficar parado no logo
 async function lerChave() {
   try {
-    return (await import("./config.js?v=20261223m")).FIREBASE_API_KEY;
+    return (await import("./config.js?v=20261223n")).FIREBASE_API_KEY;
   } catch (erro) {
     console.error("Não foi possível carregar scripts/config.js:", erro);
     const tela = document.getElementById("tela-inicial");
@@ -249,7 +248,6 @@ function definirModo(modo) {
   document.getElementById("login-sub").textContent = cadastro
     ? "Cadastre-se para postar e seguir seus amigos" : "Veja as fotos e os vídeos dos seus amigos";
   document.getElementById("btn-acao").textContent = cadastro ? "Criar conta" : "Entrar";
-  document.getElementById("btn-esqueci").hidden = cadastro;
   for (const aba of document.querySelectorAll(".login-abas button")) {
     aba.setAttribute("aria-selected", String(aba.dataset.modo === modo));
   }
@@ -378,30 +376,6 @@ document.querySelector(".login-abas").addEventListener("click", (e) => {
   if (modo && modo !== modoAtual && !cadastroEmAndamento) definirModo(modo);
 });
 
-// O Firebase manda um email com o link para criar outra senha
-document.getElementById("btn-esqueci").addEventListener("click", async () => {
-  const { email } = camposDoLogin();
-  if (!email) {
-    mostrarErroLogin("Digite seu email acima e toque de novo em Esqueci a senha.");
-    document.getElementById("email").focus();
-    return;
-  }
-  const botao = document.getElementById("btn-esqueci");
-  botao.disabled = true;
-  mostrarErroLogin("");
-  try {
-    auth.languageCode = "pt-BR";
-    await sendPasswordResetEmail(auth, email).catch((e) => {
-      if (e?.code !== "auth/user-not-found") throw e; // não revela quem tem conta
-    });
-    mostrarErroLogin("Se esse email tiver uma conta, o link para criar uma nova senha chega em alguns minutos. Olhe também o spam.", true);
-  } catch (e) {
-    console.error("Erro ao pedir nova senha:", e);
-    mostrarErroLogin(mensagemDeErroAuth(e));
-  } finally {
-    botao.disabled = false;
-  }
-});
 document.getElementById("btn-ver-senha").addEventListener("click", () => {
   const senha = document.getElementById("senha");
   const mostrar = senha.type === "password";
