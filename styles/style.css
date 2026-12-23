@@ -896,7 +896,23 @@ body:not(.iniciando):not(.logado) #pagina-login {
 .post-sequencia {
   max-width: 470px;
   margin: 0 auto;
+}
+
+/* o post aberto e os de baixo: a altura mínima deixa até o último post encostar no topo da tela */
+.post-daqui {
+  --topo-fixo: calc(var(--altura-topo) + var(--seguro-topo) + 44px);
+  scroll-margin-top: var(--topo-fixo);
+  min-height: calc(100vh - var(--topo-fixo) - var(--altura-menu) - env(safe-area-inset-bottom) - 16px);
+}
+
+.post-daqui .post-sequencia {
   border-top: 1px solid var(--borda);
+}
+
+@media (min-width: 768px), (orientation: landscape) and (max-height: 500px) and (min-width: 560px) {
+  .post-daqui {
+    --topo-fixo: 24px;
+  }
 }
 
 @media (min-width: 768px), (orientation: landscape) and (max-height: 500px) and (min-width: 560px) {

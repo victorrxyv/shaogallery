@@ -35,7 +35,7 @@ import {
 // avisa na tela em vez de ficar parado no logo
 async function lerChave() {
   try {
-    return (await import("./config.js?v=20261223d")).FIREBASE_API_KEY;
+    return (await import("./config.js?v=20261223e")).FIREBASE_API_KEY;
   } catch (erro) {
     console.error("Não foi possível carregar scripts/config.js:", erro);
     const tela = document.getElementById("tela-inicial");
@@ -464,13 +464,15 @@ function rotaAtual() {
 }
 
 let rotaAnterior = rotaAtual();
-let postVeioDaPesquisa = false; // decide o que vem embaixo do post aberto
+let postVeioDaPesquisa = false; // decide quais posts aparecem em volta do post aberto
+let postPosicionado = null; // post em que a tela já foi posicionada
 
 window.addEventListener("hashchange", () => {
   const rota = rotaAtual();
   if (rota.tela === "post" && rotaAnterior.tela !== "post") postVeioDaPesquisa = rotaAnterior.tela === "buscar";
-  render();
   window.scrollTo(0, 0);
+  postPosicionado = null; // a página do post rola sozinha até o post aberto
+  render();
   animarTroca(rotaAnterior, rota);
   rotaAnterior = rota;
 });
@@ -640,6 +642,7 @@ function imagemDoPost(p, onde) {
 function criarCardPost(p, { pagina = false } = {}) {
   const autor = autorDe(p.uid);
   const card = el("article", "post-card" + (pagina ? " pagina" : ""));
+  card.dataset.post = p.id;
 
   // ── cabeçalho: foto, @, tempo e "..." ──
   const cab = el("header", "post-cab");
@@ -652,7 +655,9 @@ function criarCardPost(p, { pagina = false } = {}) {
 
   // ── foto: toque duplo curte ──
   const foto = el("div", "post-foto");
-  foto.append(imagemDoPost(p, "feed"));
+  const imagem = imagemDoPost(p, "feed");
+  imagem.style.aspectRatio = `auto ${1 / proporcaoDoPost(p)}`; // guarda o lugar da foto antes de carregar
+  foto.append(imagem);
   const pop = el("div", "coracao-pop");
   pop.append(icone("fa-solid fa-heart"));
   aplicarAnimacao(pop, "pop:" + p.id, 800, "animar");
@@ -903,24 +908,41 @@ function renderPaginaPost(conteudo, id) {
       "O link pode estar quebrado ou a publicação foi apagada."));
     return;
   }
-  const coluna = el("div", "coluna-post");
-  coluna.append(criarCardPost(p, { pagina: true }));
+  // no redesenho (curtida, comentário ou post novo), o post que está na tela não sai do lugar.
+  // Mede antes de montar a página nova, que reaproveita as fotos desta
+  const ancora = postPosicionado === id
+    ? [...conteudo.querySelectorAll(".post-card")].find(c => c.getBoundingClientRect().bottom > 100)
+    : null;
+  const antes = ancora?.getBoundingClientRect().top;
 
-  // embaixo, os próximos posts inteiros, como no app do Instagram:
-  // vindo da Pesquisa, os do Explorar; senão, os da mesma pessoa
+  // o post abre no lugar dele na lista, como no app do Instagram: os mais novos em cima e os
+  // mais antigos embaixo. Vindo da Pesquisa, os do Explorar; senão, os da mesma pessoa
   const lista = postVeioDaPesquisa ? posts : posts.filter(x => x.uid === p.uid);
   const posicao = lista.indexOf(p);
-  const seguintes = [...lista.slice(posicao + 1), ...lista.slice(0, posicao)];
-  if (seguintes.length) {
-    const sequencia = el("section", "post-sequencia");
-    sequencia.setAttribute("aria-label", "Mais publicações");
-    for (const outro of seguintes) sequencia.append(criarCardPost(outro));
-    coluna.append(sequencia);
-  }
+  const coluna = el("div", "coluna-post");
+  if (posicao > 0) coluna.append(criarSequencia(lista.slice(0, posicao), "Publicações mais novas"));
+  const daqui = el("div", "post-daqui");
+  daqui.append(criarCardPost(p, { pagina: true }));
+  if (posicao < lista.length - 1) daqui.append(criarSequencia(lista.slice(posicao + 1), "Publicações mais antigas"));
+  coluna.append(daqui);
   const barra = postVeioDaPesquisa
     ? criarBarraVoltar("Explorar")
     : criarBarraVoltar("Publicações", autorDe(p.uid).username);
   conteudo.replaceChildren(barra, coluna);
+  if (postPosicionado !== id) {
+    postPosicionado = id;
+    if (posicao > 0) daqui.scrollIntoView({ block: "start" });
+  } else if (ancora) {
+    const card = conteudo.querySelector(`.post-card[data-post="${CSS.escape(ancora.dataset.post)}"]`);
+    if (card) window.scrollBy(0, card.getBoundingClientRect().top - antes);
+  }
+}
+
+function criarSequencia(lista, rotulo) {
+  const sequencia = el("section", "post-sequencia");
+  sequencia.setAttribute("aria-label", rotulo);
+  for (const p of lista) sequencia.append(criarCardPost(p));
+  return sequencia;
 }
 
 function voltarTela() {
