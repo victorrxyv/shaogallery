@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#000000">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.6.0/css/all.min.css" integrity="sha512-Kc323vGBEqzTmouAECnVceyQqyqdsSiqLQISBL29aUW4U/M7pSPA/gEUZQqv1cwx4OnYxTxve5UMg5GT6L4JJg==" crossorigin="anonymous" referrerpolicy="no-referrer"/>
   <!-- ?v= muda a cada versão publicada, para o navegador não juntar página nova com código antigo do cache -->
-  <link rel="stylesheet" href="styles/style.css?v=20261223p">
+  <link rel="stylesheet" href="styles/style.css?v=20261223q">
   <title>Shaogallery</title>
 </head>
 <body class="iniciando">
@@ -201,6 +201,9 @@
 
     <!-- topo (só no celular) -->
     <header class="topo">
+      <button type="button" class="topo-botao topo-criar" id="topo-criar" data-acao="nova-publicacao" aria-label="Criar">
+        <i class="fa-solid fa-plus" aria-hidden="true"></i>
+      </button>
       <a href="#/" class="topo-logo" aria-label="Página inicial"><img src="img/logo.png" alt="Shaogallery"></a>
       <!-- no perfil, o topo mostra o @ da pessoa no lugar do logo, como no Instagram -->
       <button type="button" class="topo-botao topo-voltar" id="topo-voltar" aria-label="Voltar" hidden>
@@ -208,9 +211,6 @@
       </button>
       <h1 class="topo-titulo" id="topo-titulo" hidden></h1>
       <div class="topo-acoes">
-        <button type="button" class="topo-botao" data-acao="nova-publicacao" aria-label="Criar">
-          <i class="fa-regular fa-square-plus" aria-hidden="true"></i>
-        </button>
         <a href="#/notificacoes" class="topo-botao topo-notif" id="topo-notif" aria-label="Notificações">
           <i class="fa-regular fa-heart" aria-hidden="true"></i>
           <span class="ponto-notif" hidden></span>
@@ -419,6 +419,6 @@
   <!-- aviso rápido, ex.: "Link copiado" -->
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="scripts/app.js?v=20261223p"></script>
+  <script type="module" src="scripts/app.js?v=20261223q"></script>
 </body>
 </html>

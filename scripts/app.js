@@ -38,7 +38,7 @@ import {
 // avisa na tela em vez de ficar parado no logo
 async function lerChave() {
   try {
-    return (await import("./config.js?v=20261223p")).FIREBASE_API_KEY;
+    return (await import("./config.js?v=20261223q")).FIREBASE_API_KEY;
   } catch (erro) {
     console.error("Não foi possível carregar scripts/config.js:", erro);
     const tela = document.getElementById("tela-inicial");
@@ -1525,7 +1525,10 @@ function atualizarTopo(rota) {
   document.querySelector(".topo-logo").hidden = !!perfil;
   document.getElementById("topo-menu").hidden = !perfil || rota.id !== meuUid;
   // o meu perfil é uma aba do menu, então só o das outras pessoas tem a setinha
-  document.getElementById("topo-voltar").hidden = !perfil || rota.id === meuUid;
+  const deOutro = !!perfil && rota.id !== meuUid;
+  document.getElementById("topo-voltar").hidden = !deOutro;
+  document.getElementById("topo-criar").hidden = deOutro; // a setinha fica no lugar do +
+  document.querySelector(".topo").classList.toggle("com-voltar", deOutro);
 }
 
 document.getElementById("topo-voltar").addEventListener("click", voltarTela);

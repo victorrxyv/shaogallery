@@ -579,12 +579,22 @@ body:not(.iniciando):not(.logado) #pagina-login {
   right: 0;
   z-index: 20;
   height: calc(var(--altura-topo) + var(--seguro-topo));
-  display: flex;
+  /* + na esquerda, logo (ou o @ do seu perfil) no meio e coração na direita */
+  display: grid;
+  grid-template-columns: 1fr minmax(0, auto) 1fr;
   align-items: center;
-  justify-content: space-between;
-  padding: var(--seguro-topo) calc(8px + var(--seguro-dir)) 0 calc(16px + var(--seguro-esq));
+  padding: var(--seguro-topo) calc(8px + var(--seguro-dir)) 0 calc(8px + var(--seguro-esq));
   background: var(--fundo);
   border-bottom: 1px solid var(--borda);
+}
+
+/* perfil de outra pessoa: setinha com o nome ao lado */
+.topo.com-voltar {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.topo-criar {
+  justify-self: start;
 }
 
 .topo-logo img {
@@ -598,17 +608,12 @@ body:not(.iniciando):not(.logado) #pagina-login {
 }
 
 .topo-acoes {
+  justify-self: end;
   display: flex;
   align-items: center;
 }
 
-.topo-voltar {
-  margin-left: -12px;
-  flex-shrink: 0;
-}
-
 .topo-titulo {
-  flex: 1;
   font-size: 20px;
   font-weight: 700;
   min-width: 0;
