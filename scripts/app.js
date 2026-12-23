@@ -6,6 +6,7 @@ import {
   connectAuthEmulator,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
+  deleteUser,
   signOut,
   onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-auth.js";
@@ -38,7 +39,7 @@ import {
 // avisa na tela em vez de ficar parado no logo
 async function lerChave() {
   try {
-    return (await import("./config.js?v=20261223v")).FIREBASE_API_KEY;
+    return (await import("./config.js?v=20261223x")).FIREBASE_API_KEY;
   } catch (erro) {
     console.error("Não foi possível carregar scripts/config.js:", erro);
     const tela = document.getElementById("tela-inicial");
@@ -95,7 +96,7 @@ let carregou = { perfis: false, posts: false, comentarios: false };
 let erroAoCarregar = false;
 let cancelarListeners = [];
 let cadastroEmAndamento = false;
-let usernameRecusado = "";         // @ que já estava em uso no cadastro
+let usernameRecusado = "";         // @ já em uso no cadastro, quando não deu para desfazer a conta
 let jaPediuPerfil = false;
 const rascunhos = new Map();       // textos digitados (comentários, pesquisa), que sobrevivem aos redesenhos
 const imagens = new Map();         // <img> já decodificadas, para a foto não piscar a cada redesenho
@@ -253,6 +254,7 @@ function definirModo(modo) {
   // o navegador sugere uma senha nova no cadastro e a salva no login
   document.getElementById("senha").autocomplete = cadastro ? "new-password" : "current-password";
   mostrarErroLogin("");
+  mostrarErroUsername("");
 }
 
 // Troca entre entrar e criar conta: o cartão cresce ou encolhe até a altura nova
@@ -298,6 +300,19 @@ function mostrarErroLogin(texto, certo = false) {
   erro.hidden = !texto;
 }
 
+// Aviso logo abaixo do nome de usuário, no cadastro
+function mostrarErroUsername(texto) {
+  const erro = document.getElementById("erro-username");
+  const input = document.getElementById("username");
+  erro.textContent = texto;
+  erro.hidden = !texto;
+  input.closest(".login-campo").classList.toggle("com-erro", !!texto);
+  input.setAttribute("aria-invalid", String(!!texto));
+  if (texto) input.focus();
+}
+
+const textoIndisponivel = (username) => `O nome de usuário ${username} não está disponível. Escolha outro.`;
+
 // Mensagens do Firebase traduzidas para algo que a pessoa entenda
 function mensagemDeErroAuth(e) {
   const mensagens = {
@@ -328,6 +343,7 @@ async function entrarOuCadastrar(evento) {
   const c = camposDoLogin();
   const botao = document.getElementById("btn-acao");
   mostrarErroLogin("");
+  mostrarErroUsername("");
   if (botao.disabled) return; // já está enviando
   const falta = faltaNoLogin(c);
   if (falta) {
@@ -355,17 +371,21 @@ async function entrarOuCadastrar(evento) {
   }
 
   if (!USERNAME_VALIDO.test(c.username)) {
-    mostrarErroLogin("O nome de usuário pode ter até 30 caracteres: letras minúsculas, números, ponto e _.");
+    mostrarErroUsername("O nome de usuário pode ter até 30 caracteres: letras minúsculas, números, ponto e _.");
     return;
   }
 
-  cadastroEmAndamento = true;
+  cadastroEmAndamento = true; // o app só abre no fim, depois de conferir o @
   carregando(true);
+  let indisponivel = false;
   try {
     const cred = await createUserWithEmailAndPassword(auth, c.email, c.senha);
     // só dá para conferir o @ depois de logado (as regras exigem login para ler)
     if (await usernameEmUso(c.username, cred.user.uid)) {
       usernameRecusado = c.username;
+      await deleteUser(cred.user); // desfaz a conta: a pessoa escolhe outro @ e tenta de novo
+      usernameRecusado = "";
+      indisponivel = true;
     } else {
       await setDoc(doc(db, COL_USUARIOS, cred.user.uid), {
         nome: c.nome,
@@ -381,7 +401,8 @@ async function entrarOuCadastrar(evento) {
   } finally {
     cadastroEmAndamento = false;
     carregando(false);
-    verificarPerfilCompleto();
+    if (indisponivel) mostrarErroUsername(textoIndisponivel(c.username));
+    else if (auth.currentUser) abrirApp(auth.currentUser);
   }
 }
 
@@ -394,6 +415,7 @@ async function sair() {
 }
 
 document.getElementById("form-login").addEventListener("submit", entrarOuCadastrar);
+document.getElementById("username").addEventListener("input", () => mostrarErroUsername(""));
 document.getElementById("btn-trocar-modo").addEventListener("click", () => {
   if (document.getElementById("btn-acao").disabled) return; // enviando
   trocarModo(modoAtual === "login" ? "cadastro" : "login");
@@ -409,14 +431,20 @@ document.getElementById("btn-ver-senha").addEventListener("click", () => {
 });
 
 // ── Observa o estado de autenticação ──
+function abrirApp(user) {
+  if (meuUid === user.uid) return;
+  meuUid = user.uid;
+  document.body.classList.add("logado");
+  iniciarDados();
+  render();
+}
+
 onAuthStateChanged(auth, (user) => {
+  const primeiraVez = document.body.classList.contains("iniciando");
   document.body.classList.remove("iniciando");
   if (user) {
-    meuUid = user.uid;
-    document.body.classList.add("logado");
-    iniciarDados();
-    render();
-  } else {
+    if (!cadastroEmAndamento) abrirApp(user);
+  } else if (meuUid || primeiraVez) { // cadastro desfeito: não havia app aberto, o formulário fica como está
     pararDados();
     meuUid = null;
     jaPediuPerfil = false;
@@ -3123,8 +3151,8 @@ function abrirEditarPerfil(completar = false) {
   document.getElementById("edit-bio").value = perfil.bio || "";
   fotoEditada = undefined;
   mostrarPreviewFoto(perfil.foto);
-  mostrarErroPerfil(usernameRecusado && !meuPerfil()
-    ? `O nome de usuário ${usernameRecusado} já está em uso. Escolha outro.` : "");
+  mostrarErroPerfil("");
+  avisarUsernamePerfil();
 
   const modal = document.getElementById("modal-perfil");
   modal.dataset.completar = completar ? "1" : "";
@@ -3138,6 +3166,21 @@ function fecharModalPerfil() {
   const modal = document.getElementById("modal-perfil");
   esconderModal(modal);
   modal.dataset.completar = "";
+}
+
+function usernameDeOutro(username) {
+  return [...perfis.entries()].some(([uid, p]) => uid !== meuUid && p.username === username);
+}
+
+// Enquanto a pessoa digita, avisa se o @ já é de alguém
+function avisarUsernamePerfil() {
+  const input = document.getElementById("edit-username");
+  const aviso = document.getElementById("aviso-username");
+  const username = limparUsername(input.value);
+  const indisponivel = usernameDeOutro(username);
+  aviso.textContent = indisponivel ? textoIndisponivel(username) : "Letras minúsculas, números, ponto e _ (até 30).";
+  aviso.classList.toggle("indisponivel", indisponivel);
+  input.setAttribute("aria-invalid", String(indisponivel));
 }
 
 function mostrarErroPerfil(texto) {
@@ -3154,7 +3197,11 @@ function mostrarPreviewFoto(foto) {
     limparUsername(document.getElementById("edit-username").value) || "seu perfil";
 }
 
-document.getElementById("edit-username").addEventListener("input", () => mostrarPreviewFoto(fotoNaPrevia));
+document.getElementById("edit-username").addEventListener("input", () => {
+  mostrarPreviewFoto(fotoNaPrevia);
+  mostrarErroPerfil("");
+  avisarUsernamePerfil();
+});
 
 document.getElementById("input-foto").addEventListener("change", async (e) => {
   const arquivo = e.target.files[0];
@@ -3190,9 +3237,9 @@ document.getElementById("btn-salvar-perfil").addEventListener("click", async () 
     mostrarErroPerfil("O nome de usuário pode ter até 30 caracteres: letras minúsculas, números, ponto e _.");
     return;
   }
-  const emUso = [...perfis.entries()].some(([uid, p]) => uid !== meuUid && p.username === username);
-  if (emUso) {
-    mostrarErroPerfil(`O nome de usuário ${username} já está em uso. Escolha outro.`);
+  if (usernameDeOutro(username)) {
+    avisarUsernamePerfil();
+    document.getElementById("edit-username").focus();
     return;
   }
 

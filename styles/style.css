@@ -323,6 +323,27 @@ body:not(.iniciando):not(.logado) #pagina-login {
   border-color: var(--destaque);
 }
 
+.login-campo.com-erro {
+  margin-bottom: 6px;
+  border-color: #c4283a;
+}
+
+.login-erro-campo {
+  margin-bottom: 16px;
+  color: #c4283a;
+  font-size: 14px;
+  line-height: 18px;
+}
+
+.campo small.indisponivel {
+  color: var(--vermelho-texto);
+}
+
+.campo input[aria-invalid="true"],
+.campo input[aria-invalid="true"]:focus {
+  border-color: var(--vermelho-texto);
+}
+
 .login-campo > i {
   width: 20px;
   text-align: center;

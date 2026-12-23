@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#000000">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.6.0/css/all.min.css" integrity="sha512-Kc323vGBEqzTmouAECnVceyQqyqdsSiqLQISBL29aUW4U/M7pSPA/gEUZQqv1cwx4OnYxTxve5UMg5GT6L4JJg==" crossorigin="anonymous" referrerpolicy="no-referrer"/>
   <!-- ?v= muda a cada versão publicada, para o navegador não juntar página nova com código antigo do cache -->
-  <link rel="stylesheet" href="styles/style.css?v=20261223v">
+  <link rel="stylesheet" href="styles/style.css?v=20261223x">
   <title>Shaogallery</title>
 </head>
 <body class="iniciando">
@@ -171,8 +171,9 @@
             <label class="login-rotulo" for="username">Nome de usuário</label>
             <div class="login-campo">
               <i class="fa-solid fa-at" aria-hidden="true"></i>
-              <input id="username" type="text" placeholder="seu.usuario" maxlength="31" autocomplete="username" autocapitalize="none" spellcheck="false">
+              <input id="username" type="text" placeholder="seu.usuario" maxlength="31" autocomplete="username" autocapitalize="none" spellcheck="false" aria-describedby="erro-username">
             </div>
+            <p class="login-erro-campo" id="erro-username" role="alert" hidden></p>
           </div>
 
           <label class="login-rotulo" for="senha">Senha</label>
@@ -351,7 +352,7 @@
         </label>
         <label class="campo">Nome de usuário
           <input id="edit-username" type="text" maxlength="31" autocomplete="username" autocapitalize="none" spellcheck="false">
-          <small>Letras minúsculas, números, ponto e _ (até 30).</small>
+          <small id="aviso-username" aria-live="polite">Letras minúsculas, números, ponto e _ (até 30).</small>
         </label>
         <label class="campo">Bio
           <textarea id="edit-bio" maxlength="150" rows="3"></textarea>
@@ -418,6 +419,6 @@
   <!-- aviso rápido, ex.: "Link copiado" -->
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="scripts/app.js?v=20261223v"></script>
+  <script type="module" src="scripts/app.js?v=20261223x"></script>
 </body>
 </html>
