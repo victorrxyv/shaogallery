@@ -18,6 +18,8 @@ import {
   query,
   where,
   getDocs,
+  getDoc,
+  Bytes,
   orderBy,
   serverTimestamp,
   doc,
@@ -36,7 +38,7 @@ import {
 // avisa na tela em vez de ficar parado no logo
 async function lerChave() {
   try {
-    return (await import("./config.js?v=20261223f")).FIREBASE_API_KEY;
+    return (await import("./config.js?v=20261223g")).FIREBASE_API_KEY;
   } catch (erro) {
     console.error("Não foi possível carregar scripts/config.js:", erro);
     const tela = document.getElementById("tela-inicial");
@@ -73,6 +75,7 @@ const COL_USUARIOS = "ig_usuarios";
 const COL_POSTS = "ig_posts";
 const COL_COMENTARIOS = "ig_comentarios";
 const COL_STORIES = "ig_stories";
+const COL_REELS = "ig_reels";
 const DURACAO_STORY = 24 * 60 * 60 * 1000; // some depois de 24 horas
 
 const LIMITE_LEGENDA = 2200;
@@ -86,6 +89,8 @@ let perfis = new Map();            // uid → perfil
 let posts = [];                    // do mais novo para o mais antigo
 let comentariosPorPost = new Map(); // postId → comentários, do mais antigo para o mais novo
 let stories = [];                  // das últimas 24 horas, do mais antigo para o mais novo
+let reels = [];                    // vídeos, do mais novo para o mais antigo (o vídeo em si é baixado só ao assistir)
+let carregouReels = false;
 let carregou = { perfis: false, posts: false, comentarios: false };
 let erroAoCarregar = false;
 let cancelarListeners = [];
@@ -410,11 +415,7 @@ function iniciarDados() {
 
   cancelarListeners.push(onSnapshot(query(collection(db, COL_POSTS), orderBy("data", "desc")), (snap) => {
     posts = snap.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: "estimate" }) }));
-    // esquece as imagens de posts que não existem mais
-    const ids = new Set(posts.map(p => p.id));
-    for (const chave of imagens.keys()) {
-      if (!ids.has(chave.split(":")[1])) imagens.delete(chave);
-    }
+    esquecerImagens();
     carregou.posts = true;
     render();
   }, erroDeLeitura));
@@ -437,7 +438,34 @@ function iniciarDados() {
     render();
   }, (erro) => console.error("Erro ao carregar os stories:", erro)));
   apagarMeusStoriesVencidos();
+
+  cancelarListeners.push(onSnapshot(query(collection(db, COL_REELS), orderBy("data", "desc")), (snap) => {
+    // a capa faz o papel da imagem, então curtidas, comentários e notificações servem para os dois
+    reels = snap.docs.map(d => {
+      const dados = d.data({ serverTimestamps: "estimate" });
+      return { id: d.id, ...dados, imagem: dados.capa, reel: true };
+    });
+    carregouReels = true;
+    esquecerImagens();
+    render();
+  }, (erro) => {
+    console.error("Erro ao carregar os reels:", erro);
+    carregouReels = true;
+    render();
+  }));
 }
+
+// esquece as imagens de publicações que não existem mais
+function esquecerImagens() {
+  const ids = new Set([...posts, ...reels].map(p => p.id));
+  for (const chave of imagens.keys()) {
+    if (!ids.has(chave.split(":")[1])) imagens.delete(chave);
+  }
+}
+
+const acharPublicacao = (id) => posts.find(p => p.id === id) || reels.find(p => p.id === id);
+const colecaoDe = (p) => (p.reel ? COL_REELS : COL_POSTS);
+const linkDe = (p) => (p.reel ? "#/r/" : "#/p/") + encodeURIComponent(p.id);
 
 function pararDados() {
   for (const cancelar of cancelarListeners) cancelar();
@@ -446,6 +474,9 @@ function pararDados() {
   posts = [];
   comentariosPorPost = new Map();
   stories = [];
+  reels = [];
+  carregouReels = false;
+  esquecerVideos();
   carregou = { perfis: false, posts: false, comentarios: false };
   erroAoCarregar = false;
   rascunhos.clear();
@@ -463,13 +494,16 @@ function erroDeLeitura(erro) {
 }
 
 // ══════════════════ ROTAS ══════════════════
-// #/ (feed), #/buscar, #/p/<id do post>, #/u/<uid> e #/u/<uid>/seguidores (ou /seguindo)
+// #/ (feed), #/buscar, #/reels, #/r/<id do reel>, #/p/<id do post>, #/u/<uid> (e /reels) e
+// #/u/<uid>/seguidores (ou /seguindo)
 function rotaAtual() {
   const [, tela, id, aba] = location.hash.split("/");
   if (tela === "u" && id && (aba === "seguidores" || aba === "seguindo")) {
     return { tela: "conexoes", id: decodeURIComponent(id), aba };
   }
-  if (tela === "u" && id) return { tela: "perfil", id: decodeURIComponent(id) };
+  if (tela === "u" && id) return { tela: "perfil", id: decodeURIComponent(id), aba: aba === "reels" ? "reels" : "posts" };
+  if (tela === "r" && id) return { tela: "reels", id: decodeURIComponent(id) };
+  if (tela === "reels") return { tela: "reels" };
   if (tela === "p" && id) return { tela: "post", id: decodeURIComponent(id) };
   if (tela === "buscar") return { tela: "buscar" };
   if (tela === "notificacoes") return { tela: "notificacoes" };
@@ -494,7 +528,7 @@ window.addEventListener("hashchange", () => {
 // e trocar entre as telas do menu sobe de leve. Só na navegação: o redesenho por dados novos não anima.
 function profundidade(rota) {
   if (rota.tela === "conexoes") return 2;
-  if (rota.tela === "post") return 3;
+  if (rota.tela === "post" || (rota.tela === "reels" && rota.id)) return 3;
   if (rota.tela === "notificacoes" || (rota.tela === "perfil" && rota.id !== meuUid)) return 1;
   return 0;
 }
@@ -532,6 +566,7 @@ function render() {
   const conteudo = document.getElementById("conteudo");
   const rota = rotaAtual();
   conteudo.dataset.tela = rota.tela;
+  document.body.classList.toggle("tela-reels", rota.tela === "reels");
 
   if (erroAoCarregar) {
     conteudo.replaceChildren(aviso("fa-solid fa-triangle-exclamation", "Não foi possível carregar",
@@ -550,11 +585,12 @@ function render() {
   if (comentariosAbertos) renderFolhaComentarios();
   if (rota.tela !== "notificacoes") novasDaVisita = null;
   atualizarAvisoNotificacoes();
-  if (rota.tela === "perfil") renderPerfil(conteudo, rota.id);
+  if (rota.tela === "perfil") renderPerfil(conteudo, rota.id, rota.aba);
   else if (rota.tela === "conexoes") renderConexoes(conteudo, rota.id, rota.aba);
   else if (rota.tela === "notificacoes") renderNotificacoes(conteudo);
   else if (rota.tela === "post") renderPaginaPost(conteudo, rota.id);
   else if (rota.tela === "buscar") renderBusca(conteudo);
+  else if (rota.tela === "reels") renderReels(conteudo, rota.id);
   else renderFeed(conteudo);
   devolverFoco(foco);
 }
@@ -564,7 +600,8 @@ function atualizarMenu() {
   const rota = rotaAtual();
   const perfilAtivo = rota.tela === "perfil" && rota.id === meuUid;
   for (const item of document.querySelectorAll(".menu-item[data-rota]")) {
-    const ativo = item.dataset.rota === rota.tela && (rota.tela !== "perfil" || perfilAtivo);
+    const ativo = item.dataset.rota === rota.tela && (rota.tela !== "perfil" || perfilAtivo)
+      && !(rota.tela === "reels" && rota.id);
     item.classList.toggle("ativo", ativo);
     if (ativo) item.setAttribute("aria-current", "page");
     else item.removeAttribute("aria-current");
@@ -891,7 +928,7 @@ function imagemDoPost(p, onde) {
   if (!img) {
     img = el("img");
     img.src = p.imagem;
-    img.alt = p.legenda ? `Foto de ${autorDe(p.uid).username}: ${p.legenda.slice(0, 100)}` : `Foto de ${autorDe(p.uid).username}`;
+    img.alt = `${p.reel ? "Vídeo" : "Foto"} de ${autorDe(p.uid).username}` + (p.legenda ? ": " + p.legenda.slice(0, 100) : "");
     img.loading = "lazy";
     img.decoding = "async";
     img.draggable = false;
@@ -1052,7 +1089,7 @@ const EMOJIS_RAPIDOS = ["❤️", "🙌", "🔥", "👏", "😢", "😍", "😮"
 
 function abrirComentarios(postId) {
   comentariosAbertos = postId;
-  const p = posts.find(x => x.id === postId);
+  const p = acharPublicacao(postId);
   const input = document.getElementById("input-folha-comentario");
   input.value = rascunhos.get("comentario:" + postId) || "";
   input.placeholder = "Adicione um comentário para " + autorDe(p?.uid).username + "...";
@@ -1070,7 +1107,7 @@ function fecharComentarios() {
 }
 
 function renderFolhaComentarios() {
-  const p = posts.find(x => x.id === comentariosAbertos);
+  const p = acharPublicacao(comentariosAbertos);
   if (!p) { // o post foi apagado com a aba aberta
     fecharComentarios();
     return;
@@ -1137,7 +1174,7 @@ function responderComentario(username) {
   });
   document.getElementById("form-folha-comentario").addEventListener("submit", (e) => {
     e.preventDefault();
-    const p = posts.find(x => x.id === comentariosAbertos);
+    const p = acharPublicacao(comentariosAbertos);
     if (!p || !input.value.trim()) return;
     rolarComentariosAteOFim = true;
     comentar(p, input);
@@ -1391,7 +1428,7 @@ async function compartilharPerfil(uid) {
   }
 }
 
-function renderPerfil(conteudo, uid) {
+function renderPerfil(conteudo, uid, abaAtual) {
   const perfil = perfis.get(uid);
   if (!perfil) {
     conteudo.replaceChildren(criarBarraVoltar("Perfil"), aviso("fa-regular fa-face-frown", "Esta página não está disponível",
@@ -1400,6 +1437,7 @@ function renderPerfil(conteudo, uid) {
   }
   const eu = uid === meuUid;
   const doPerfil = posts.filter(p => p.uid === uid);
+  const reelsDoPerfil = reels.filter(p => p.uid === uid);
   const seguindo = (perfil.seguindo || []).filter(x => perfis.has(x)).length;
 
   const coluna = el("div", "coluna-perfil");
@@ -1434,7 +1472,7 @@ function renderPerfil(conteudo, uid) {
 
   const numeros = el("ul", "perfil-numeros");
   for (const [n, um, varios, aba] of [
-    [doPerfil.length, "post", "posts"],
+    [doPerfil.length + reelsDoPerfil.length, "post", "posts"],
     [contarSeguidores(uid), "seguidor", "seguidores", "seguidores"],
     [seguindo, "seguindo", "seguindo", "seguindo"]
   ]) {
@@ -1456,13 +1494,29 @@ function renderPerfil(conteudo, uid) {
   cab.append(avatar, nomeLinha, nomeCurto, numeros, bio, botoes);
 
   const abas = el("div", "perfil-abas");
-  const aba = el("span", "perfil-aba ativa");
-  aba.setAttribute("aria-label", "Publicações");
-  aba.append(icone("fa-solid fa-table-cells"), el("span", "perfil-aba-texto", " Publicações"));
-  abas.append(aba);
+  for (const [chave, rotulo, classe] of [
+    ["posts", "Publicações", "fa-solid fa-table-cells"],
+    ["reels", "Reels", "fa-regular fa-circle-play"]
+  ]) {
+    const aba = el("a", "perfil-aba" + (abaAtual === chave ? " ativa" : ""));
+    aba.href = "#/u/" + encodeURIComponent(uid) + (chave === "reels" ? "/reels" : "");
+    aba.setAttribute("aria-label", rotulo);
+    if (abaAtual === chave) aba.setAttribute("aria-current", "page");
+    aba.append(icone(classe), el("span", "perfil-aba-texto", " " + rotulo));
+    // trocar de aba não empilha no histórico, assim "voltar" sai do perfil
+    aba.addEventListener("click", (e) => {
+      e.preventDefault();
+      location.replace(aba.href);
+    });
+    abas.append(aba);
+  }
 
   coluna.append(cab, abas);
-  if (doPerfil.length) {
+  if (abaAtual === "reels") {
+    coluna.append(reelsDoPerfil.length ? criarGradeReels(reelsDoPerfil)
+      : aviso("fa-regular fa-circle-play", eu ? "Compartilhe vídeos" : "Ainda não há reels",
+        eu ? "Os vídeos que você postar aparecem aqui e na aba Reels." : undefined));
+  } else if (doPerfil.length) {
     coluna.append(criarMosaico(doPerfil));
   } else if (eu) {
     coluna.append(aviso("fa-solid fa-camera", "Compartilhe fotos", "Quando você compartilhar fotos, elas aparecerão no seu perfil."));
@@ -1566,6 +1620,279 @@ function criarLinhaConexao(uid, podeDeixarDeSeguir) {
   return li;
 }
 
+// ══════════════════ REELS ══════════════════
+// Um vídeo por tela, rolando para cima. Diferente das outras telas, esta não é refeita a cada
+// dado novo (o vídeo recomeçaria): só os números, a legenda e a lista são atualizados.
+let telaReels = null; // { chave, caixa, cartoes: Map(id → cartão), ativo, observador }
+let reelsComSom = true;
+const videosBaixados = new Map(); // id do reel → promessa da URL do vídeo; os mais recentes no fim
+
+function esquecerVideos() {
+  for (const promessa of videosBaixados.values()) promessa.then(URL.revokeObjectURL, () => {});
+  videosBaixados.clear();
+  telaReels = null;
+}
+
+function baixarVideo(p) {
+  let promessa = videosBaixados.get(p.id);
+  if (!promessa) {
+    promessa = Promise.all(Array.from({ length: p.partes }, (_, n) => getDoc(doc(db, COL_REELS, p.id, "partes", String(n)))))
+      .then(partes => {
+        if (partes.some(x => !x.exists())) throw new Error("Falta uma parte do vídeo");
+        return URL.createObjectURL(new Blob(partes.map(x => x.data().dados.toUint8Array()), { type: p.tipo }));
+      });
+    promessa.catch(() => videosBaixados.delete(p.id)); // tenta de novo na próxima vez
+  }
+  videosBaixados.delete(p.id);
+  videosBaixados.set(p.id, promessa);
+  // guarda só os últimos, para não encher a memória do celular
+  for (const [id, antiga] of videosBaixados) {
+    if (videosBaixados.size <= 6) break;
+    videosBaixados.delete(id);
+    telaReels?.cartoes.get(id)?.soltar();
+    antiga.then(URL.revokeObjectURL, () => {});
+  }
+  return promessa;
+}
+
+function criarGradeReels(lista) {
+  const grade = el("div", "grade-reels");
+  for (const p of lista) {
+    const item = el("a", "grade-reel");
+    item.href = linkDe(p);
+    item.setAttribute("aria-label", "Reel de " + autorDe(p.uid).username);
+    const curtidas = el("span", "grade-reel-curtidas");
+    curtidas.append(icone("fa-solid fa-heart"), " " + numero((p.curtidoPor || []).length));
+    item.append(imagemDoPost(p, "grade"), curtidas);
+    grade.append(item);
+  }
+  return grade;
+}
+
+function renderReels(conteudo, id) {
+  const aberto = id ? reels.find(p => p.id === id) : null;
+  // aberto por um link ou pelo perfil: os da mesma pessoa, começando nele
+  const chave = id || "todos";
+  const mesma = telaReels?.chave === chave && conteudo.contains(telaReels.caixa);
+
+  if (!carregouReels) {
+    const carregando = el("div", "carregando");
+    carregando.append(icone("fa-solid fa-spinner fa-spin"));
+    conteudo.replaceChildren(carregando);
+    return;
+  }
+  const lista = !id ? reels : mesma ? reels.filter(p => p.uid === telaReels.uid) : aberto ? reels.filter(p => p.uid === aberto.uid) : [];
+  if (!lista.length) {
+    telaReels = null;
+    const vazio = el("div", "reels-vazio");
+    if (id) {
+      vazio.append(criarBarraVoltar("Reels"), aviso("fa-regular fa-face-frown", "Este reel não está disponível",
+        "O link pode estar quebrado ou o vídeo foi apagado."));
+    } else {
+      vazio.append(aviso("fa-regular fa-circle-play", "Nenhum reel ainda", "Os vídeos postados aparecem aqui."),
+        botaoTexto("Postar um vídeo", "btn-azul vazio-botao", abrirNovaPublicacao));
+    }
+    conteudo.replaceChildren(vazio);
+    return;
+  }
+
+  if (!mesma) {
+    const caixa = el("div", "reels");
+    caixa.tabIndex = 0;
+    caixa.setAttribute("aria-label", "Reels");
+    const cab = el("header", "reels-cab");
+    if (id) cab.append(botaoIcone("fa-solid fa-chevron-left", "Voltar", voltarTela));
+    cab.append(el("h2", null, "Reels"));
+    if (!id) cab.append(botaoIcone("fa-regular fa-square-plus", "Criar", abrirNovaPublicacao, "btn-acao reels-criar"));
+    const tela = el("div", "reels-tela");
+    tela.append(caixa, cab);
+    telaReels = { chave, uid: aberto?.uid, caixa, cartoes: new Map(), ativo: null };
+    const atual = telaReels;
+    atual.observador = new IntersectionObserver((entradas) => {
+      if (atual !== telaReels) return;
+      for (const e of entradas) if (e.isIntersecting) ativarReel(e.target.dataset.reel);
+    }, { root: caixa, threshold: 0.6 });
+    conteudo.replaceChildren(tela);
+  }
+
+  const { caixa, cartoes, observador } = telaReels;
+  for (const [idCartao, cartao] of cartoes) {
+    if (lista.some(p => p.id === idCartao)) continue;
+    observador.unobserve(cartao.raiz);
+    cartao.raiz.remove();
+    cartoes.delete(idCartao);
+  }
+  // os que chegam com a tela aberta entram no fim, para não empurrar o que está tocando
+  for (const p of lista) {
+    let cartao = cartoes.get(p.id);
+    if (!cartao) {
+      cartao = criarCartaoReel(p);
+      cartoes.set(p.id, cartao);
+      caixa.append(cartao.raiz);
+      observador.observe(cartao.raiz);
+    }
+    cartao.atualizar(p);
+  }
+  if (!mesma && aberto) caixa.scrollTop = cartoes.get(aberto.id).raiz.offsetTop;
+}
+
+function ativarReel(id) {
+  if (telaReels.ativo === id) return;
+  telaReels.cartoes.get(telaReels.ativo)?.parar();
+  telaReels.ativo = id;
+  const cartao = telaReels.cartoes.get(id);
+  cartao?.tocar();
+  // já deixa o próximo baixado
+  const proximo = acharPublicacao(cartao?.raiz.nextElementSibling?.dataset.reel);
+  if (proximo) baixarVideo(proximo).catch(() => {});
+}
+
+function criarCartaoReel(inicial) {
+  const { id } = inicial;
+  let p = inicial;
+  const raiz = el("section", "reel");
+  raiz.dataset.reel = id;
+  const quadro = el("div", "reel-quadro");
+  const video = el("video", "reel-video");
+  video.loop = true;
+  video.playsInline = true;
+  video.preload = "auto";
+  video.poster = p.capa;
+  // vídeo em pé preenche a tela, como no Instagram; deitado aparece inteiro
+  video.classList.toggle("em-pe", proporcaoDoPost(p) > 1.6);
+  const estado = el("div", "reel-estado"); // ícone no meio: carregando ou pausado
+  const pop = el("div", "coracao-pop");
+  pop.append(icone("fa-solid fa-heart"));
+  const som = botaoIcone("fa-solid fa-volume-high", "Som", () => {
+    reelsComSom = !reelsComSom;
+    aplicarSom();
+  }, "reel-som");
+  const info = el("div", "reel-info");
+  const acoes = el("div", "reel-acoes");
+  quadro.append(video, estado, pop, som, info);
+  raiz.append(quadro, acoes);
+
+  const souOAtivo = () => telaReels?.ativo === id && raiz.isConnected;
+  const mostrarEstado = (classe) => estado.replaceChildren(...(classe ? [icone(classe)] : []));
+
+  function aplicarSom() {
+    video.muted = !reelsComSom;
+    som.firstChild.className = "fa-solid " + (reelsComSom ? "fa-volume-high" : "fa-volume-xmark");
+    som.title = reelsComSom ? "Tirar o som" : "Ativar o som";
+    som.setAttribute("aria-label", som.title);
+  }
+
+  async function tocar() {
+    aplicarSom();
+    if (!video.src) {
+      mostrarEstado("fa-solid fa-spinner fa-spin");
+      try {
+        video.src = await baixarVideo(p);
+      } catch (erro) {
+        console.error("Erro ao baixar o vídeo:", erro);
+        mostrarEstado("fa-solid fa-triangle-exclamation");
+        return;
+      }
+    }
+    if (!souOAtivo()) return;
+    try {
+      await video.play();
+    } catch (erro) {
+      // o navegador só deixa tocar com som depois de um toque na página
+      if (erro.name !== "NotAllowedError" || video.muted) {
+        if (souOAtivo()) mostrarEstado("fa-solid fa-play");
+        return;
+      }
+      reelsComSom = false;
+      aplicarSom();
+      await video.play().catch(() => mostrarEstado("fa-solid fa-play"));
+    }
+  }
+  video.addEventListener("playing", () => mostrarEstado(null));
+  video.addEventListener("pause", () => { if (souOAtivo()) mostrarEstado("fa-solid fa-play"); });
+  video.addEventListener("error", () => {
+    if (video.getAttribute("src")) mostrarEstado("fa-solid fa-triangle-exclamation");
+  });
+
+  // um toque pausa ou continua; dois curtem
+  let esperaToque = null;
+  quadro.addEventListener("click", (e) => {
+    if (e.target.closest("a, button, .reel-legenda")) return;
+    if (esperaToque) {
+      clearTimeout(esperaToque);
+      esperaToque = null;
+      pop.classList.remove("animar");
+      void pop.offsetWidth;
+      pop.classList.add("animar");
+      alternarCurtida(p, true);
+      return;
+    }
+    esperaToque = setTimeout(() => {
+      esperaToque = null;
+      if (video.paused) tocar();
+      else video.pause();
+    }, 250);
+  });
+
+  function acao(classeIcone, rotulo, texto, aoClicar, classe = "") {
+    const b = botaoIcone(classeIcone, rotulo, aoClicar, "reel-acao" + classe);
+    if (texto) b.append(el("span", null, texto));
+    return b;
+  }
+
+  function atualizar(novo) {
+    p = novo;
+    const autor = autorDe(p.uid);
+    const curtidas = p.curtidoPor || [];
+    const curti = curtidas.includes(meuUid);
+    const comentarios = comentariosPorPost.get(id) || [];
+
+    const curtir = acao(curti ? "fa-solid fa-heart" : "fa-regular fa-heart", curti ? "Descurtir" : "Curtir",
+      numero(curtidas.length), () => alternarCurtida(p), curti ? " ativo" : "");
+    curtir.setAttribute("aria-pressed", String(curti));
+    aplicarAnimacao(curtir.firstChild, "curtir:" + id, 450, "pulo");
+    acoes.replaceChildren(
+      curtir,
+      acao("fa-regular fa-comment", "Comentar", numero(comentarios.length), () => abrirComentarios(id)),
+      acao("fa-regular fa-paper-plane", "Copiar link", "", () => copiarLink(p)),
+      acao("fa-solid fa-ellipsis", "Mais opções", "", () => abrirOpcoesPost(p))
+    );
+
+    const quem = linkPerfil(p.uid, criarAvatar(autor, 32), "reel-quem");
+    quem.append(el("b", null, autor.username));
+    const legendaAberta = info.querySelector(".reel-legenda.aberta") !== null;
+    info.replaceChildren(quem);
+    if (p.legenda) {
+      const legenda = el("p", "reel-legenda" + (legendaAberta ? " aberta" : ""), p.legenda);
+      legenda.addEventListener("click", () => legenda.classList.toggle("aberta"));
+      info.append(legenda);
+    }
+  }
+
+  return {
+    raiz,
+    atualizar,
+    tocar,
+    parar() {
+      video.pause();
+      if (video.src) video.currentTime = 0;
+      mostrarEstado(null);
+    },
+    soltar() {
+      video.removeAttribute("src");
+      video.load();
+    }
+  };
+}
+
+// sair da aba do navegador pausa; voltar continua
+document.addEventListener("visibilitychange", () => {
+  const cartao = telaReels?.cartoes.get(telaReels.ativo);
+  if (!cartao?.raiz.isConnected || document.querySelector(".modal-overlay.aberto")) return;
+  if (document.hidden) cartao.raiz.querySelector("video").pause();
+  else cartao.tocar();
+});
+
 // ══════════════════ NOTIFICAÇÕES ══════════════════
 // Montadas com os dados que o app já recebe: curtidas e comentários nos seus posts e quem segue você.
 // Curtidas e seguidores não têm data no banco, então o aparelho anota quando viu cada um (localStorage);
@@ -1592,7 +1919,7 @@ function salvarVistas(vistas) {
 
 function montarNotificacoes() {
   const itens = [];
-  for (const p of posts) {
+  for (const p of [...posts, ...reels]) {
     if (p.uid !== meuUid) continue;
     for (const uid of p.curtidoPor || []) {
       if (uid !== meuUid && perfis.has(uid)) itens.push({ chave: `c:${p.id}:${uid}`, tipo: "curtida", uid, post: p });
@@ -1706,7 +2033,7 @@ function criarLinhaNotificacao(l, nova) {
     texto.append(nome(l.pessoas[0]));
     if (l.pessoas.length === 2) texto.append(" e ", nome(l.pessoas[1]));
     else if (l.pessoas.length > 2) texto.append(" e mais " + plural(l.pessoas.length - 1, "pessoa", "pessoas"));
-    texto.append(l.pessoas.length > 1 ? " curtiram sua publicação." : " curtiu sua publicação.");
+    texto.append((l.pessoas.length > 1 ? " curtiram " : " curtiu ") + (l.post.reel ? "seu reel." : "sua publicação."));
   } else if (l.tipo === "comentario") {
     texto.append(nome(l.uid), " comentou: ", el("span", "notif-comentario", l.texto));
   } else {
@@ -1719,7 +2046,7 @@ function criarLinhaNotificacao(l, nova) {
 
   if (l.post) {
     const miniatura = el("a", "notif-miniatura");
-    miniatura.href = "#/p/" + encodeURIComponent(l.post.id);
+    miniatura.href = linkDe(l.post);
     miniatura.setAttribute("aria-label", "Ver a publicação");
     miniatura.append(imagemDoPost(l.post, "notif-" + l.chaves[0]));
     li.append(miniatura);
@@ -1738,7 +2065,7 @@ async function alternarCurtida(p, forcarCurtir = false) {
   if (curti && forcarCurtir) return;
   if (!curti) marcarAnimacao("curtir:" + p.id);
   try {
-    await updateDoc(doc(db, COL_POSTS, p.id), {
+    await updateDoc(doc(db, colecaoDe(p), p.id), {
       curtidoPor: curti ? arrayRemove(meuUid) : arrayUnion(meuUid)
     });
   } catch (e) {
@@ -1798,7 +2125,7 @@ async function alternarSeguir(uid) {
 }
 
 async function copiarLink(p) {
-  const url = location.origin + location.pathname + "#/p/" + encodeURIComponent(p.id);
+  const url = location.origin + location.pathname + linkDe(p);
   try {
     await navigator.clipboard.writeText(url);
     mostrarToast("Link copiado");
@@ -1812,8 +2139,8 @@ function abrirOpcoesPost(p) {
   if (p.uid === meuUid) {
     itens.push({ rotulo: "Apagar", perigo: true, acao: () => confirmarApagarPost(p) });
   }
-  if (rotaAtual().tela !== "post") {
-    itens.push({ rotulo: "Ir para a publicação", acao: () => { location.hash = "#/p/" + encodeURIComponent(p.id); } });
+  if (rotaAtual().tela !== "post" && !p.reel) {
+    itens.push({ rotulo: "Ir para a publicação", acao: () => { location.hash = linkDe(p); } });
   }
   itens.push({ rotulo: "Copiar link", acao: () => copiarLink(p) });
   if (p.uid !== meuUid && perfis.has(p.uid)) {
@@ -1824,8 +2151,9 @@ function abrirOpcoesPost(p) {
 
 function confirmarApagarPost(p) {
   abrirOpcoes({
-    titulo: "Apagar publicação?",
-    texto: "Tem certeza de que deseja apagar esta publicação? Os comentários dela também serão apagados.",
+    titulo: p.reel ? "Apagar reel?" : "Apagar publicação?",
+    texto: p.reel ? "Os comentários dele também serão apagados."
+      : "Tem certeza de que deseja apagar esta publicação? Os comentários dela também serão apagados.",
     itens: [{ rotulo: "Apagar", perigo: true, acao: () => apagarPost(p) }]
   });
 }
@@ -1841,10 +2169,11 @@ async function apagarPost(p) {
     }
     const lote = writeBatch(db);
     for (const id of ids) lote.delete(doc(db, COL_COMENTARIOS, id));
-    lote.delete(doc(db, COL_POSTS, p.id));
+    for (let n = 0; n < (p.partes || 0); n++) lote.delete(doc(db, COL_REELS, p.id, "partes", String(n)));
+    lote.delete(doc(db, colecaoDe(p), p.id));
     await lote.commit();
     if (rotaAtual().tela === "post") location.hash = "#/u/" + encodeURIComponent(meuUid);
-    mostrarToast("Publicação apagada");
+    mostrarToast(p.reel ? "Reel apagado" : "Publicação apagada");
   } catch (e) {
     console.error("Erro ao apagar:", e);
     mostrarToast("Não foi possível apagar a publicação.");
@@ -1950,20 +2279,28 @@ document.addEventListener("click", (e) => {
 
 // ══════════════════ NOVA PUBLICAÇÃO ══════════════════
 let fotoNova = null; // data URL JPEG da foto escolhida
+let videoNovo = null; // { arquivo, url } quando a pessoa escolhe um vídeo: vai para o Reels
 let publicando = false;
+let envioCancelado = false;
 let tipoNovo = "post"; // "post" ou "story"
 
 function abrirNovaPublicacao(tipo) {
   if (faltaPerfil()) return;
   tipoNovo = tipo === "story" ? "story" : "post"; // nos cliques diretos, "tipo" é o evento
+  for (const v of document.querySelectorAll(".reel-video")) v.pause();
   mostrarPassoPublicar();
   mostrarModal(document.getElementById("modal-publicar"));
 }
 
 function mostrarPassoPublicar() {
-  const temFoto = !!fotoNova;
+  const temFoto = !!fotoNova || !!videoNovo;
   const story = tipoNovo === "story";
-  document.getElementById("titulo-publicar").textContent = story ? "Criar story" : "Criar nova publicação";
+  document.getElementById("titulo-publicar").textContent = story ? "Criar story" : videoNovo ? "Novo reel" : "Criar nova publicação";
+  document.getElementById("publicar-escolher-texto").textContent = story ? "Arraste a foto aqui" : "Arraste a foto ou o vídeo aqui";
+  document.getElementById("input-imagem").accept = story ? "image/*" : "image/*,video/*";
+  document.getElementById("previa-img").hidden = !!videoNovo;
+  document.getElementById("previa-video").hidden = !videoNovo;
+  document.getElementById("btn-trocar-foto").textContent = videoNovo ? "Trocar vídeo" : "Trocar foto";
   document.getElementById("publicar-tipos").hidden = temFoto || cameraAberta;
   for (const b of document.querySelectorAll("#publicar-tipos button")) {
     b.setAttribute("aria-pressed", String(b.dataset.tipo === tipoNovo));
@@ -1984,7 +2321,7 @@ function mostrarPassoPublicar() {
 }
 
 function textoBotaoPostar() {
-  return tipoNovo === "story" ? "Postar no story" : "Postar";
+  return tipoNovo === "story" ? "Postar no story" : videoNovo ? "Postar no Reels" : "Postar";
 }
 
 document.getElementById("publicar-tipos").addEventListener("click", (e) => {
@@ -1998,21 +2335,32 @@ document.getElementById("publicar-tipos").addEventListener("click", (e) => {
 function fecharNovaPublicacao(semPerguntar = false) {
   const modal = document.getElementById("modal-publicar");
   if (!modal.classList.contains("aberto")) return;
-  if (fotoNova && !semPerguntar && !publicando) {
+  if (((fotoNova && !publicando) || videoNovo) && !semPerguntar) {
     abrirOpcoes({
-      titulo: tipoNovo === "story" ? "Descartar story?" : "Descartar publicação?",
-      texto: "Se você sair, as edições não serão salvas.",
+      titulo: tipoNovo === "story" ? "Descartar story?" : videoNovo ? "Descartar vídeo?" : "Descartar publicação?",
+      texto: publicando ? "O envio do vídeo será cancelado." : "Se você sair, as edições não serão salvas.",
       itens: [{ rotulo: "Descartar", perigo: true, acao: () => fecharNovaPublicacao(true) }]
     });
     return;
   }
+  envioCancelado = true; // só interrompe se ainda houver um vídeo sendo enviado
+  document.getElementById("previa-video").pause();
   fecharCamera(false);
   esconderModal(modal);
   setTimeout(limparNovaPublicacao, 170);
 }
 
+function descartarVideoNovo() {
+  if (!videoNovo) return;
+  URL.revokeObjectURL(videoNovo.url);
+  videoNovo = null;
+  document.getElementById("previa-video").removeAttribute("src");
+  document.getElementById("previa-video").load();
+}
+
 function limparNovaPublicacao() {
   fotoNova = null;
+  descartarVideoNovo();
   document.getElementById("legenda").value = "";
   document.getElementById("previa-img").removeAttribute("src");
   mostrarPassoPublicar();
@@ -2025,8 +2373,21 @@ function atualizarContadorLegenda() {
 
 async function usarFotoNova(arquivo) {
   if (!arquivo) return;
+  if (ehVideo(arquivo)) {
+    if (tipoNovo === "story") {
+      mostrarToast("No story, só foto. Para vídeo, use Publicação.");
+      return;
+    }
+    videoNovo = { arquivo, url: URL.createObjectURL(arquivo) };
+    const previa = document.getElementById("previa-video");
+    previa.src = videoNovo.url;
+    previa.muted = true;
+    previa.play().catch(() => {});
+    mostrarPassoPublicar();
+    return;
+  }
   if (!pareceImagem(arquivo)) {
-    mostrarToast("Escolha um arquivo de imagem.");
+    mostrarToast("Escolha uma foto ou um vídeo.");
     return;
   }
   const escolher = document.getElementById("publicar-escolher");
@@ -2046,7 +2407,12 @@ async function usarFotoNova(arquivo) {
 }
 
 async function compartilhar() {
-  if (!fotoNova || publicando) return;
+  if (publicando) return;
+  if (videoNovo) {
+    compartilharReel();
+    return;
+  }
+  if (!fotoNova) return;
   const legenda = document.getElementById("legenda").value.trim().slice(0, LIMITE_LEGENDA);
   const botao = document.getElementById("btn-compartilhar");
   const story = tipoNovo === "story";
@@ -2090,7 +2456,9 @@ document.getElementById("legenda").addEventListener("keydown", (e) => {
 });
 document.getElementById("btn-trocar-foto").addEventListener("click", () => {
   // volta para a tela de escolher (galeria ou câmera)
+  if (publicando) return;
   fotoNova = null;
+  descartarVideoNovo();
   document.getElementById("previa-img").removeAttribute("src");
   mostrarPassoPublicar();
 });
@@ -2100,6 +2468,241 @@ for (const id of ["input-imagem", "input-camera"]) {
     e.target.value = "";
     usarFotoNova(arquivo);
   });
+}
+
+// ══════════════════ POSTAR VÍDEO ══════════════════
+// Sem o Firebase Storage (plano pago), o vídeo é reduzido aqui no navegador e guardado no
+// Firestore em partes. Reduzir leva mais ou menos o tempo do próprio vídeo.
+const DURACAO_MAXIMA_VIDEO = 60; // segundos
+const TAMANHO_ALVO_VIDEO = 6_000_000;
+const TAMANHO_PARTE = 900_000; // as regras aceitam até 10 partes de 900 mil bytes
+
+function ehVideo(arquivo) {
+  return arquivo.type ? arquivo.type.startsWith("video/") : /\.(mp4|mov|m4v|webm|3gp)$/i.test(arquivo.name);
+}
+
+function esperarEvento(alvo, nome) {
+  return new Promise((ok, falha) => {
+    const limite = setTimeout(() => falha(new Error("O vídeo não respondeu (" + nome + ")")), 15000);
+    alvo.addEventListener(nome, () => { clearTimeout(limite); ok(); }, { once: true });
+    alvo.addEventListener("error", () => { clearTimeout(limite); falha(new Error("Vídeo inválido")); }, { once: true });
+  });
+}
+
+async function abrirVideo(url) {
+  const video = document.createElement("video");
+  video.muted = true;
+  video.playsInline = true;
+  video.preload = "auto";
+  const pronto = esperarEvento(video, "loadeddata");
+  video.src = url;
+  video.load();
+  await pronto;
+  if (!video.videoWidth) throw new Error("Arquivo sem imagem");
+  // vídeos gravados pelo navegador não dizem a duração até chegar ao fim
+  if (video.duration === Infinity) {
+    const chegou = esperarEvento(video, "seeked");
+    video.currentTime = 1e7;
+    await chegou;
+  }
+  return video;
+}
+
+// tamanho com lados pares (exigência dos codificadores), cabendo em 540×960
+function tamanhoReduzido(video) {
+  const { videoWidth: w, videoHeight: h } = video;
+  const escala = Math.min(1, 540 / Math.min(w, h), 960 / Math.max(w, h));
+  return [w, h].map(n => Math.max(2, Math.round(n * escala / 2) * 2));
+}
+
+async function capturarCapa(video) {
+  const chegou = esperarEvento(video, "seeked");
+  video.currentTime = Math.min(0.3, (video.duration || 1) / 2);
+  await chegou;
+  const canvas = document.createElement("canvas");
+  [canvas.width, canvas.height] = tamanhoReduzido(video);
+  canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+  for (const qualidade of [0.75, 0.6, 0.4]) {
+    const capa = canvas.toDataURL("image/jpeg", qualidade);
+    if (capa.length <= 200000) return capa;
+  }
+  throw new Error("Capa grande demais");
+}
+
+// Vídeo pequeno que todo navegador toca (MP4 com H.264) vai como está. Se tiver a localização
+// de onde foi gravado, é refeito, para ela não ir junto
+async function prontoParaEnviar(arquivo, duracao) {
+  if (arquivo.type !== "video/mp4" || arquivo.size > TAMANHO_ALVO_VIDEO || duracao > DURACAO_MAXIMA_VIDEO + 0.5) return false;
+  const conteudo = new TextDecoder("latin1").decode(await arquivo.arrayBuffer());
+  return conteudo.includes("avc1") && !/\u00a9xyz|loci|location/i.test(conteudo);
+}
+
+const FORMATOS_VIDEO = [
+  "video/mp4;codecs=avc1.42E01F,mp4a.40.2",
+  "video/mp4;codecs=avc1.42E01F,opus",
+  "video/webm;codecs=vp8,opus",
+  "video/webm",
+  "video/mp4"
+];
+
+async function reduzirVideo(url, aoAndar) {
+  const formatos = FORMATOS_VIDEO.filter(f => window.MediaRecorder?.isTypeSupported(f));
+  let ultimoErro = new Error("Este navegador não consegue preparar vídeos");
+  for (const formato of formatos) {
+    try {
+      return await gravarReduzido(url, formato, aoAndar);
+    } catch (erro) {
+      if (envioCancelado) throw erro;
+      console.warn("Não deu para gravar em " + formato, erro);
+      ultimoErro = erro;
+    }
+  }
+  throw ultimoErro;
+}
+
+// Toca o vídeo numa tela menor, sem som para quem está postando, e grava o resultado
+async function gravarReduzido(url, formato, aoAndar) {
+  const video = await abrirVideo(url);
+  const duracao = Math.min(DURACAO_MAXIMA_VIDEO, video.duration);
+  const canvas = document.createElement("canvas");
+  [canvas.width, canvas.height] = tamanhoReduzido(video);
+  const contexto = canvas.getContext("2d", { alpha: false });
+  const fluxo = canvas.captureStream(30);
+  let audio = null;
+  let desenhar = null;
+  let aoTrocarAba = null;
+  let gravador = null;
+  try {
+    try {
+      audio = new AudioContext();
+      const saida = audio.createMediaStreamDestination();
+      audio.createMediaElementSource(video).connect(saida); // o som vai só para a gravação
+      video.muted = false;
+      await Promise.race([audio.resume(), new Promise(r => setTimeout(r, 1000))]);
+      if (audio.state === "running") fluxo.addTrack(saida.stream.getAudioTracks()[0]);
+    } catch (erro) {
+      console.warn("Vídeo sem som:", erro);
+    }
+
+    if (video.currentTime > 0) {
+      const chegou = esperarEvento(video, "seeked");
+      video.currentTime = 0;
+      await chegou;
+    }
+    gravador = new MediaRecorder(fluxo, {
+      mimeType: formato,
+      videoBitsPerSecond: Math.round(Math.min(1_500_000, TAMANHO_ALVO_VIDEO * 8 / Math.max(1, duracao) - 96_000)),
+      audioBitsPerSecond: 96_000
+    });
+    const pedacos = [];
+    gravador.ondataavailable = (e) => { if (e.data.size) pedacos.push(e.data); };
+    contexto.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+    await new Promise((ok, falha) => {
+      gravador.onstop = ok;
+      gravador.onerror = (e) => falha(e.error || new Error("Erro ao gravar"));
+      // com a aba escondida o navegador para de desenhar: pausa e continua na volta
+      aoTrocarAba = () => {
+        if (gravador.state === "inactive") return;
+        if (document.hidden) { video.pause(); gravador.pause(); }
+        else { gravador.resume(); video.play().catch(falha); }
+      };
+      document.addEventListener("visibilitychange", aoTrocarAba);
+      gravador.start(1000);
+      video.play().catch(falha);
+      let parado = 0, ultimo = -1;
+      desenhar = setInterval(() => {
+        if (envioCancelado) { falha(new Error("Cancelado")); return; }
+        if (gravador.state !== "recording") return;
+        contexto.drawImage(video, 0, 0, canvas.width, canvas.height);
+        aoAndar(Math.min(1, video.currentTime / duracao));
+        parado = video.currentTime === ultimo ? parado + 1 : 0;
+        ultimo = video.currentTime;
+        if (video.ended || video.currentTime >= duracao) gravador.stop();
+        else if (parado > 300) falha(new Error("O vídeo parou de tocar"));
+      }, 33);
+    });
+    return new Blob(pedacos, { type: formato.split(";")[0] });
+  } finally {
+    clearInterval(desenhar);
+    document.removeEventListener("visibilitychange", aoTrocarAba);
+    if (gravador && gravador.state !== "inactive") gravador.stop();
+    video.pause();
+    video.removeAttribute("src");
+    for (const trilha of fluxo.getTracks()) trilha.stop();
+    audio?.close();
+  }
+}
+
+async function compartilharReel() {
+  const { arquivo, url } = videoNovo;
+  const legenda = document.getElementById("legenda").value.trim().slice(0, LIMITE_LEGENDA);
+  const botao = document.getElementById("btn-compartilhar");
+  const etapa = (texto, fracao) => { botao.textContent = `${texto} ${Math.round(fracao * 100)}%`; };
+  publicando = true;
+  envioCancelado = false;
+  botao.disabled = true;
+  botao.textContent = "Preparando…";
+  document.getElementById("previa-video").pause();
+  const id = doc(collection(db, COL_REELS)).id;
+  const enviadas = [];
+  try {
+    let capa, duracao;
+    try {
+      const video = await abrirVideo(url);
+      duracao = video.duration;
+      capa = await capturarCapa(video);
+      video.removeAttribute("src");
+    } catch (erro) {
+      console.error("Erro ao abrir o vídeo:", erro);
+      alert("Este navegador não conseguiu abrir o vídeo. Tente outro, de preferência MP4.");
+      return;
+    }
+    if (duracao > DURACAO_MAXIMA_VIDEO + 0.5) mostrarToast("Só os primeiros 60 segundos vão para o Reels.");
+    const pronto = await prontoParaEnviar(arquivo, duracao)
+      ? arquivo
+      : await reduzirVideo(url, (f) => etapa("Preparando vídeo…", f));
+
+    const bytes = new Uint8Array(await pronto.arrayBuffer());
+    const partes = Math.ceil(bytes.length / TAMANHO_PARTE);
+    if (!partes || partes > 10) throw new Error("O vídeo ficou grande demais. Tente um mais curto.");
+    for (let n = 0; n < partes; n++) {
+      if (envioCancelado) throw new Error("Cancelado");
+      etapa("Enviando…", n / partes);
+      const ref = doc(db, COL_REELS, id, "partes", String(n));
+      enviadas.push(ref);
+      await setDoc(ref, {
+        uid: meuUid,
+        dados: Bytes.fromUint8Array(bytes.slice(n * TAMANHO_PARTE, (n + 1) * TAMANHO_PARTE))
+      });
+    }
+    if (envioCancelado) throw new Error("Cancelado");
+    // o reel só aparece para os outros depois que o vídeo inteiro chegou
+    await setDoc(doc(db, COL_REELS, id), {
+      uid: meuUid,
+      legenda,
+      capa,
+      tipo: pronto.type,
+      partes,
+      data: serverTimestamp(),
+      curtidoPor: []
+    });
+    fecharNovaPublicacao(true);
+    mostrarConfirmacao("Reel compartilhado");
+    telaReels = null; // monta a aba de novo, com o vídeo novo em cima
+    if (location.hash === "#/reels") render();
+    else location.hash = "#/reels";
+  } catch (e) {
+    for (const ref of enviadas) deleteDoc(ref).catch(() => {}); // não deixa partes soltas no banco
+    if (!envioCancelado) {
+      console.error("Erro ao postar o vídeo:", e);
+      alert("Não foi possível postar o vídeo: " + e.message);
+    }
+  } finally {
+    publicando = false;
+    botao.disabled = false;
+    botao.textContent = textoBotaoPostar();
+  }
 }
 
 // ══════════════════ TIRAR FOTO ══════════════════

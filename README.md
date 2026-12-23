@@ -2,11 +2,11 @@
 
 Página no estilo do Instagram, com Firebase (Auth + Firestore).
 
-Dá para criar conta, entrar e sair, publicar fotos com legenda, postar stories (somem depois de 24 horas), curtir (no coração ou com dois toques na foto), comentar, apagar as próprias publicações e comentários, pesquisar perfis, seguir pessoas e editar o perfil com foto.
+Dá para criar conta, entrar e sair, publicar fotos com legenda, postar vídeos de até 60 segundos no Reels, postar stories (somem depois de 24 horas), curtir (no coração ou com dois toques na foto), comentar, apagar as próprias publicações e comentários, pesquisar perfis, seguir pessoas e editar o perfil com foto.
 
-Usa o projeto do Firebase `shaogalerry-ced4b`, com as coleções `ig_usuarios`, `ig_posts`, `ig_comentarios` e `ig_stories`.
+Usa o projeto do Firebase `shaogalerry-ced4b`, com as coleções `ig_usuarios`, `ig_posts`, `ig_comentarios`, `ig_stories` e `ig_reels`.
 
-As fotos ficam dentro do próprio documento, em JPEG reduzido (o Firebase Storage exige o plano pago Blaze).
+As fotos ficam dentro do próprio documento, em JPEG reduzido (o Firebase Storage exige o plano pago Blaze). Pelo mesmo motivo, o vídeo é reduzido no navegador de quem posta e guardado em partes de até 900 KB em `ig_reels/<id>/partes`. O plano grátis do Firestore tem 1 GB de espaço e 10 GB de tráfego por mês, então vídeos gastam bem mais que fotos.
 
 ## Chave do Firebase
 

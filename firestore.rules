@@ -85,6 +85,50 @@ service cloud.firestore {
       allow delete: if logado() && resource.data.uid == request.auth.uid;
     }
 
+    // ── Reels ── vídeos curtos. O vídeo vai em até 10 partes (um documento aceita no máximo 1 MB),
+    // enviadas antes do reel: depois que ele existe, ninguém troca as partes.
+    match /ig_reels/{reelId} {
+      allow read: if logado();
+
+      allow create: if logado()
+        && request.resource.data.keys().hasOnly(['uid', 'legenda', 'capa', 'tipo', 'partes', 'data', 'curtidoPor'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.data == request.time
+        && request.resource.data.legenda is string
+        && request.resource.data.legenda.size() <= 2200
+        && jpegValido(request.resource.data.capa, 200000)
+        && request.resource.data.tipo in ['video/mp4', 'video/webm']
+        && request.resource.data.partes is int
+        && request.resource.data.partes >= 1
+        && request.resource.data.partes <= 10
+        && request.resource.data.curtidoPor is list
+        && request.resource.data.curtidoPor.size() == 0;
+
+      allow update: if logado()
+        && soMudou(['curtidoPor'])
+        && alternouSoOProprio(resource.data.get('curtidoPor', []), request.resource.data.get('curtidoPor', []));
+
+      allow delete: if logado() && resource.data.uid == request.auth.uid;
+
+      match /partes/{n} {
+        allow read: if logado();
+        allow create: if logado()
+          && n.matches('^[0-9]$')
+          && request.resource.data.keys().hasOnly(['uid', 'dados'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.dados is bytes
+          && request.resource.data.dados.size() <= 900000
+          && !exists(/databases/$(database)/documents/ig_reels/$(reelId));
+        allow delete: if logado() && resource.data.uid == request.auth.uid;
+      }
+    }
+
+    // o comentário pode ser de uma publicação ou de um reel
+    function donoDe(colecao, id, uid) {
+      return exists(/databases/$(database)/documents/$(colecao)/$(id))
+        && get(/databases/$(database)/documents/$(colecao)/$(id)).data.uid == uid;
+    }
+
     // ── Comentários ── postUid (dono do post) fica no comentário para ele poder apagar.
     match /ig_comentarios/{comentarioId} {
       allow read: if logado();
@@ -97,7 +141,8 @@ service cloud.firestore {
         && request.resource.data.texto.size() > 0
         && request.resource.data.texto.size() <= 300
         && request.resource.data.postId is string
-        && get(/databases/$(database)/documents/ig_posts/$(request.resource.data.postId)).data.uid == request.resource.data.postUid;
+        && (donoDe('ig_posts', request.resource.data.postId, request.resource.data.postUid)
+            || donoDe('ig_reels', request.resource.data.postId, request.resource.data.postUid));
 
       // apaga quem escreveu ou o dono do post
       allow delete: if logado()

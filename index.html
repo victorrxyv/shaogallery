@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#000000">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.6.0/css/all.min.css" integrity="sha512-Kc323vGBEqzTmouAECnVceyQqyqdsSiqLQISBL29aUW4U/M7pSPA/gEUZQqv1cwx4OnYxTxve5UMg5GT6L4JJg==" crossorigin="anonymous" referrerpolicy="no-referrer"/>
   <!-- ?v= muda a cada versão publicada, para o navegador não juntar página nova com código antigo do cache -->
-  <link rel="stylesheet" href="styles/style.css?v=20261223f">
+  <link rel="stylesheet" href="styles/style.css?v=20261223g">
   <title>Shaogallery</title>
 </head>
 <body class="iniciando">
@@ -72,6 +72,9 @@
       </button>
       <h1 class="topo-titulo" id="topo-titulo" hidden></h1>
       <div class="topo-acoes">
+        <button type="button" class="topo-botao" data-acao="nova-publicacao" aria-label="Criar">
+          <i class="fa-regular fa-square-plus" aria-hidden="true"></i>
+        </button>
         <a href="#/notificacoes" class="topo-botao topo-notif" id="topo-notif" aria-label="Notificações">
           <i class="fa-regular fa-heart" aria-hidden="true"></i>
           <span class="ponto-notif" hidden></span>
@@ -98,8 +101,12 @@
       <a href="#/notificacoes" class="menu-item menu-notif" data-rota="notificacoes">
         <i class="fa-regular fa-heart" aria-hidden="true"><span class="ponto-notif" hidden></span></i><span>Notificações</span>
       </a>
-      <button type="button" class="menu-item" data-acao="nova-publicacao">
-        <i class="fa-regular fa-circle-play"></i><span>Criar</span>
+      <a href="#/reels" class="menu-item" data-rota="reels" aria-label="Reels">
+        <i class="fa-regular fa-circle-play" aria-hidden="true"></i><span>Reels</span>
+      </a>
+      <!-- no celular, criar fica no + do topo -->
+      <button type="button" class="menu-item menu-criar" data-acao="nova-publicacao" aria-label="Criar">
+        <i class="fa-regular fa-square-plus" aria-hidden="true"></i><span>Criar</span>
       </button>
       <a href="#/" class="menu-item" data-rota="perfil" id="menu-perfil">
         <span class="menu-avatar" id="menu-avatar"></span><span>Perfil</span>
@@ -131,11 +138,11 @@
       <!-- passo 1: escolher a foto ou tirar uma -->
       <div class="publicar-escolher" id="publicar-escolher">
         <i class="fa-regular fa-images" aria-hidden="true"></i>
-        <span class="publicar-escolher-texto">Arraste a foto aqui</span>
+        <span class="publicar-escolher-texto" id="publicar-escolher-texto"></span>
         <div class="publicar-botoes">
           <label class="btn-azul">
             Selecionar do dispositivo
-            <input type="file" id="input-imagem" accept="image/*" hidden>
+            <input type="file" id="input-imagem" accept="image/*,video/*" hidden>
           </label>
           <button type="button" class="btn-contorno" id="btn-tirar-foto">
             <i class="fa-solid fa-camera" aria-hidden="true"></i> Tirar foto
@@ -164,6 +171,7 @@
       <div class="publicar-legenda" id="publicar-legenda" hidden>
         <div class="publicar-previa">
           <img id="previa-img" alt="Foto escolhida">
+          <video id="previa-video" controls loop muted playsinline hidden></video>
           <button type="button" class="publicar-trocar" id="btn-trocar-foto">Trocar foto</button>
         </div>
         <div class="publicar-lado">
@@ -275,6 +283,6 @@
   <!-- aviso rápido, ex.: "Link copiado" -->
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="scripts/app.js?v=20261223f"></script>
+  <script type="module" src="scripts/app.js?v=20261223g"></script>
 </body>
 </html>
