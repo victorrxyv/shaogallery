@@ -22,7 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.publicacao.outputs.page_url }}
+      url: ${{ steps.publicacao.outputs.page_url || steps.publicacao2.outputs.page_url || steps.publicacao3.outputs.page_url }}
     steps:
       - uses: actions/checkout@v5
 
@@ -41,5 +41,23 @@ jobs:
         with:
           path: .
 
+      # Às vezes o GitHub ainda não encontra o pacote que acabou de guardar ("No artifacts named
+      # github-pages"). Espera um pouco e tenta de novo, até três vezes; só a última falha derruba o envio.
       - id: publicacao
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+
+      - if: steps.publicacao.outcome == 'failure'
+        run: sleep 20
+
+      - id: publicacao2
+        if: steps.publicacao.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+
+      - if: steps.publicacao2.outcome == 'failure'
+        run: sleep 60
+
+      - id: publicacao3
+        if: steps.publicacao2.outcome == 'failure'
         uses: actions/deploy-pages@v5
