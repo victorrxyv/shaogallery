@@ -2298,6 +2298,56 @@ body:not(.iniciando):not(.logado) #pagina-login {
   margin: 0 auto 32px;
 }
 
+/* conta sem perfil: só o convite, no meio da tela */
+body.sem-perfil .topo,
+body.sem-perfil .menu {
+  display: none;
+}
+
+body.sem-perfil .conteudo {
+  margin-left: 0;
+  padding: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100dvh;
+}
+
+.convite {
+  width: 100%;
+  max-width: 380px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  text-align: center;
+}
+
+.convite-logo {
+  width: 220px;
+  max-width: 80%;
+  margin-bottom: 16px;
+}
+
+.convite h2 {
+  font-size: 26px;
+  line-height: 32px;
+  font-weight: 800;
+}
+
+.convite p {
+  color: var(--texto-2);
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.convite-botao {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 12px;
+  font-size: 16px;
+}
+
 /* ══════════════════ MODAIS ══════════════════ */
 .modal-overlay {
   position: fixed;
@@ -2633,12 +2683,6 @@ body:not(.iniciando):not(.logado) #pagina-login {
   display: flex;
   flex-direction: column;
   gap: 18px;
-}
-
-.aviso-perfil {
-  background: rgba(0, 149, 246, 0.15);
-  border-radius: 8px;
-  padding: 10px 12px;
 }
 
 .editar-foto {

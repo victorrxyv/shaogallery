@@ -39,7 +39,7 @@ import {
 // avisa na tela em vez de ficar parado no logo
 async function lerChave() {
   try {
-    return (await import("./config.js?v=20261223y")).FIREBASE_API_KEY;
+    return (await import("./config.js?v=20261223z")).FIREBASE_API_KEY;
   } catch (erro) {
     console.error("Não foi possível carregar scripts/config.js:", erro);
     const tela = document.getElementById("tela-inicial");
@@ -97,8 +97,8 @@ let carregou = { perfis: false, posts: false, comentarios: false };
 let erroAoCarregar = false;
 let cancelarListeners = [];
 let cadastroEmAndamento = false;
-let usernameRecusado = "";         // @ já em uso no cadastro, quando não deu para desfazer a conta
-let jaPediuPerfil = false;
+let semPerfil = false;              // entrou, mas o perfil não existe (ex.: foi apagado)
+let modoAoSair = "login";           // o que a página de login mostra depois de sair
 const rascunhos = new Map();       // textos digitados (comentários, pesquisa), que sobrevivem aos redesenhos
 const imagens = new Map();         // <img> já decodificadas, para a foto não piscar a cada redesenho
 const animacoes = new Map();       // chave → início, para a animação continuar depois de redesenhar
@@ -384,6 +384,24 @@ async function sincronizarNomes() {
   }
 }
 
+// Se o perfil foi apagado, o email continua com uma conta. Com a senha certa, o cadastro usa essa
+// mesma conta; se ela ainda tem perfil, o email está mesmo em uso
+async function criarOuReaproveitarConta(email, senha) {
+  try {
+    return await createUserWithEmailAndPassword(auth, email, senha);
+  } catch (erro) {
+    if (erro?.code !== "auth/email-already-in-use") throw erro;
+    let cred;
+    try {
+      cred = await signInWithEmailAndPassword(auth, email, senha);
+    } catch {
+      throw erro;
+    }
+    if ((await getDoc(doc(db, COL_USUARIOS, cred.user.uid))).exists()) throw erro;
+    return cred;
+  }
+}
+
 async function entrarOuCadastrar(evento) {
   evento.preventDefault();
   const c = camposDoLogin();
@@ -429,12 +447,11 @@ async function entrarOuCadastrar(evento) {
       indisponivel = true;
       return; // o finally mostra o aviso
     }
-    const cred = await createUserWithEmailAndPassword(auth, c.email, c.senha);
+    const cred = await criarOuReaproveitarConta(c.email, c.senha);
     // só dá para conferir o @ depois de logado (as regras exigem login para ler)
     if (await usernameEmUso(c.username, cred.user.uid)) {
-      usernameRecusado = c.username;
-      await deleteUser(cred.user); // desfaz a conta: a pessoa escolhe outro @ e tenta de novo
-      usernameRecusado = "";
+      // desfaz a conta: a pessoa escolhe outro @ e tenta de novo
+      await deleteUser(cred.user).catch(() => signOut(auth));
       indisponivel = true;
     } else {
       await setDoc(doc(db, COL_USUARIOS, cred.user.uid), {
@@ -448,6 +465,7 @@ async function entrarOuCadastrar(evento) {
   } catch (e) {
     console.error("Erro no cadastro:", e);
     mostrarErroLogin(mensagemDeErroAuth(e));
+    if (auth.currentUser) await signOut(auth).catch(() => {}); // sem perfil não entra; dá para tentar de novo
   } finally {
     cadastroEmAndamento = false;
     carregando(false);
@@ -497,12 +515,12 @@ onAuthStateChanged(auth, (user) => {
   } else if (meuUid || primeiraVez) { // cadastro desfeito: não havia app aberto, o formulário fica como está
     pararDados();
     meuUid = null;
-    jaPediuPerfil = false;
-    usernameRecusado = "";
-    document.body.classList.remove("logado");
+    semPerfil = false;
+    document.body.classList.remove("logado", "sem-perfil");
     // a senha digitada não fica no formulário depois de sair
     document.getElementById("senha").value = "";
-    definirModo("login");
+    definirModo(modoAoSair);
+    modoAoSair = "login";
     history.replaceState(null, "", location.pathname + location.search);
     fecharTodosOsModais();
   }
@@ -514,10 +532,13 @@ function iniciarDados() {
 
   cancelarListeners.push(onSnapshot(collection(db, COL_USUARIOS), (snap) => {
     perfis = new Map(snap.docs.map(d => [d.id, d.data({ serverTimestamps: "estimate" })]));
-    if (!carregou.perfis) sincronizarNomes();
+    // sem internet a lista pode vir vazia do aparelho: só o servidor diz que o perfil não existe
+    const faltava = semPerfil;
+    semPerfil = !perfis.has(meuUid) && !snap.metadata.fromCache;
+    if (!carregou.perfis || (semPerfil && !faltava)) sincronizarNomes(); // solta o nome do perfil apagado
     carregou.perfis = true;
+    if (semPerfil && !faltava) fecharTodosOsModais();
     atualizarMenu();
-    verificarPerfilCompleto();
     render();
   }, erroDeLeitura));
 
@@ -672,17 +693,38 @@ function devolverFoco(foco) {
   try { campo.setSelectionRange(foco.inicio, foco.fim); } catch { /* campo sem seleção */ }
 }
 
+// Quem entrou mas não tem perfil vê só este convite, sem os menus
+function criarConvite() {
+  const caixa = el("section", "convite");
+  const logo = el("img", "convite-logo");
+  logo.src = "img/logo.png?v=20261223r";
+  logo.alt = "Shaogallery";
+  const botao = botaoTexto("Criar conta", "btn-azul convite-botao", () => {
+    modoAoSair = "cadastro";
+    sair();
+  });
+  caixa.append(logo, el("h2", null, "Toda galeria começa com a primeira foto"),
+    el("p", null, "Crie sua conta, pendure a sua na parede e descubra o que seus amigos andam expondo."), botao);
+  return caixa;
+}
+
 function render() {
   if (!meuUid) return;
   atualizarMenu();
   const conteudo = document.getElementById("conteudo");
   const rota = rotaAtual();
   conteudo.dataset.tela = rota.tela;
-  document.body.classList.toggle("tela-reels", rota.tela === "reels");
+  document.body.classList.toggle("sem-perfil", semPerfil);
+  document.body.classList.toggle("tela-reels", rota.tela === "reels" && !semPerfil);
 
   if (erroAoCarregar) {
     conteudo.replaceChildren(aviso("fa-solid fa-triangle-exclamation", "Não foi possível carregar",
       "Confira sua internet e as regras do Firestore, depois saia e entre de novo."));
+    return;
+  }
+  if (semPerfil) {
+    conteudo.dataset.tela = "convite";
+    if (!conteudo.querySelector(".convite")) conteudo.replaceChildren(criarConvite());
     return;
   }
   if (!carregou.perfis || !carregou.posts || !carregou.comentarios) {
@@ -2298,7 +2340,6 @@ function criarLinhaNotificacao(l, nova) {
 
 // ══════════════════ AÇÕES ══════════════════
 async function alternarCurtida(p, forcarCurtir = false) {
-  if (faltaPerfil()) return;
   const curti = (p.curtidoPor || []).includes(meuUid);
   if (curti && forcarCurtir) return;
   if (!curti) marcarAnimacao("curtir:" + p.id);
@@ -2327,7 +2368,6 @@ function curtirComDuploToque(p) {
 }
 
 async function comentar(p, input) {
-  if (faltaPerfil()) return;
   const texto = input.value.trim().slice(0, LIMITE_COMENTARIO);
   if (!texto) return;
   const chave = "comentario:" + p.id;
@@ -2350,7 +2390,6 @@ async function comentar(p, input) {
 }
 
 async function alternarSeguir(uid) {
-  if (faltaPerfil()) return;
   const sigo = (meuPerfil()?.seguindo || []).includes(uid);
   try {
     await updateDoc(doc(db, COL_USUARIOS, meuUid), {
@@ -2523,7 +2562,6 @@ let envioCancelado = false;
 let tipoNovo = "post"; // "post" ou "story"
 
 function abrirNovaPublicacao(tipo) {
-  if (faltaPerfil()) return;
   tipoNovo = tipo === "story" ? "story" : "post"; // nos cliques diretos, "tipo" é o evento
   for (const v of document.querySelectorAll(".reel-video")) v.pause();
   mostrarPassoPublicar();
@@ -3174,49 +3212,22 @@ async function reduzirFoto(arquivo) {
 let fotoEditada; // undefined = não mexeu; null = remover; string = foto nova
 let fotoNaPrevia = null;
 
-// Contas sem perfil (ex.: o @ escolhido no cadastro já estava em uso):
-// pede para completar uma vez ao entrar e de novo quando a pessoa tenta interagir
-function verificarPerfilCompleto() {
-  if (!meuUid || !carregou.perfis || cadastroEmAndamento) return;
-  const modal = document.getElementById("modal-perfil");
-  if (!meuPerfil()) {
-    if (!jaPediuPerfil && !modal.classList.contains("aberto")) {
-      jaPediuPerfil = true;
-      abrirEditarPerfil(true);
-    }
-  } else if (modal.dataset.completar) {
-    fecharModalPerfil();
-  }
-}
-
-function faltaPerfil() {
-  if (!carregou.perfis || meuPerfil()) return false;
-  abrirEditarPerfil(true);
-  return true;
-}
-
-function abrirEditarPerfil(completar = false) {
+function abrirEditarPerfil() {
   const perfil = meuPerfil() || {};
   document.getElementById("edit-nome").value = perfil.nome || "";
-  document.getElementById("edit-username").value = perfil.username || usernameRecusado || "";
+  document.getElementById("edit-username").value = perfil.username || "";
   document.getElementById("edit-bio").value = perfil.bio || "";
   fotoEditada = undefined;
   mostrarPreviewFoto(perfil.foto);
   mostrarErroPerfil("");
   avisarUsernamePerfil();
 
-  const modal = document.getElementById("modal-perfil");
-  modal.dataset.completar = completar ? "1" : "";
-  document.getElementById("aviso-perfil").hidden = !completar;
-  document.getElementById("titulo-editar-perfil").textContent = completar ? "Complete seu perfil" : "Editar perfil";
-  mostrarModal(modal);
-  document.getElementById(completar ? "edit-username" : "edit-nome").focus();
+  mostrarModal(document.getElementById("modal-perfil"));
+  document.getElementById("edit-nome").focus();
 }
 
 function fecharModalPerfil() {
-  const modal = document.getElementById("modal-perfil");
-  esconderModal(modal);
-  modal.dataset.completar = "";
+  esconderModal(document.getElementById("modal-perfil"));
 }
 
 function usernameDeOutro(username) {
@@ -3296,17 +3307,12 @@ document.getElementById("btn-salvar-perfil").addEventListener("click", async () 
 
   const dados = { nome, username, bio };
   if (fotoEditada !== undefined) dados.foto = fotoEditada === null ? deleteField() : fotoEditada;
-  if (!meuPerfil()) {
-    dados.seguindo = [];
-    dados.criadoEm = serverTimestamp();
-  }
 
   const botao = document.getElementById("btn-salvar-perfil");
   botao.disabled = true;
   botao.textContent = "Salvando…";
   try {
     await setDoc(doc(db, COL_USUARIOS, meuUid), dados, { merge: true });
-    usernameRecusado = "";
     sincronizarNomes();
     fecharModalPerfil();
     mostrarConfirmacao("Perfil atualizado");
